@@ -430,7 +430,7 @@ Added `GET /health` — publicly accessible, no auth required. Returns:
 - `memory`: heap used/total and RSS in MB
 - `version` and `node` runtime info
 
-Useful for uptime monitors (UptimeRobot, Render health checks, etc.).
+Used by Render's configured health check. An external uptime monitor can keep a free web service awake, so avoid periodic third-party pings when allowing it to sleep is intentional.
 
 ### Render Free Tier Migration (2026-08-24)
 
@@ -449,6 +449,12 @@ Migrated from Azure to Render. Fixed Docker build failures:
 - `Dockerfile` — updated to Node 22 with full Chromium deps
 - `.dockerignore` — excludes node_modules, .env, scratch/, logs/
 - `render.yaml` — Render service config (docker runtime, health check path)
+
+### Render + GitHub Actions Split (2026-11-30)
+
+- Render hosts only the dashboard/API. `BACKGROUND_JOBS_ENABLED=false` disables its recurring pipeline, digest, and Telegram listener so sleeping or restarting the web service does not interrupt scheduled work.
+- GitHub Actions runs the ATS pipeline daily at 2:00 AM IST, Telegram polling every 15 minutes, and the daily email digest at 8:00 PM IST. Each workflow connects to MongoDB directly and exits when its job completes.
+- The Render web service is allowed to sleep while idle; do not use an external uptime monitor just to keep it awake. Its first request after sleeping may have a cold-start delay.
 
 ---
 

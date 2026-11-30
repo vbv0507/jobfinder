@@ -2,7 +2,7 @@ name: RoleNova Pipeline
 
 on:
   schedule:
-    - cron: "30 1 * * *" # 7:00 AM Asia/Kolkata
+    - cron: "30 20 * * *" # 2:00 AM Asia/Kolkata
   workflow_dispatch:
 
 concurrency:
