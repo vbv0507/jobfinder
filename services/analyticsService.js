@@ -151,7 +151,7 @@ const getAnalyticsData = async (force = false) => {
                 {
                     $group: {
                         _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "+05:30" } },
-                        jobsFound: { $max: { $ifNull: ["$jobsFound", 0] } },
+                        jobsFound: { $max: { $ifNull: ["$jobsScraped", "$jobsFound"] } },
                         jobsMatched: { $max: { $ifNull: ["$jobsMatched", 0] } }
                     }
                 },
@@ -314,7 +314,7 @@ const getAnalyticsData = async (force = false) => {
                 "Successful Companies": latestSuccessfulCompanies,
                 "Failed Companies": latestFailedCompanies,
                 "Recovered Nodes": latest.retriedSuccessfully || 0,
-                "Raw Jobs": latest.jobsFound || latest.totalJobs || 0,
+                "Raw Jobs": latest.jobsScraped ?? latest.jobsFound ?? latest.totalJobs ?? 0,
                 "New Jobs Today": newJobsToday,
                 "Matched Jobs": latest.jobsMatched || latest.matchedJobs || 0,
                 "AI Evaluations": latest.aiEvaluations || latest.jobsEvaluated || aiEvaluatedCount || 0,
