@@ -567,7 +567,7 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
 
           companyJobsFound = validJobs.length;
           stats.jobsFound += validJobs.length;
-          pipelineState.jobsScraped = stats.jobsFound;
+          pipelineState.jobsScraped = stats.jobsScraped;
 
           const jobsToProcess = validJobs.slice(0, MAX_JOBS_PER_COMPANY);
 
@@ -737,7 +737,6 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
       company.successRuns = (company.successRuns || 0) + 1;
       company.retryCount = stats.retrySuccess; 
       company.jobsSaved += companyJobsSaved;
-      if (stats) stats.jobsSaved += companyJobsSaved;
       company.jobsEvaluated += companyAiEvaluated;
         
       company.totalRuns = (company.totalRuns || 0) + 1;
@@ -944,8 +943,9 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
   console.log(chalk.cyan(`Actually Scraped: ${stats.companiesScanned}`));
   console.log(chalk.cyan(`Healthy: ${stats.successfulCompanies}`));
   console.log(chalk.cyan(`Failed: ${stats.failedCompanies}`));
-  console.log(chalk.cyan(`Jobs Scraped (Raw): ${stats.jobsFound}`));
-  console.log(chalk.cyan(`Jobs Saved (Matched): ${stats.jobsSaved}`));
+  console.log(chalk.cyan(`Jobs Scraped (Raw): ${stats.jobsScraped}`));
+  console.log(chalk.cyan(`Jobs Passed Validation: ${stats.jobsFound}`));
+  console.log(chalk.cyan(`Raw Job Records Upserted: ${stats.jobsSaved}`));
     console.log(chalk.gray(`Duplicates: `) + stats.duplicates);
     console.log(chalk.gray(`Matched Jobs: `) + stats.jobsMatched);
     console.log(chalk.gray(`AI Evaluated: `) + stats.aiEvaluations);

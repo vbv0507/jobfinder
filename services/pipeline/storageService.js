@@ -360,7 +360,7 @@ const saveSearchLog = async (logId, startedAt, stats, errors) => {
   const durationMs = completedAt - startedAt;
   const status = errors.length ? "Partial Success" : "Success";
   
-  const message = `[${status}] Scanned ${stats.companiesScanned} companies, found ${stats.jobsFound} jobs, matched ${stats.jobsMatched} jobs. Duration: ${(durationMs/1000).toFixed(1)}s`;
+  const message = `[${status}] Scanned ${stats.companiesScanned} companies, scraped ${stats.jobsScraped} raw jobs, ${stats.jobsFound} passed validation, matched ${stats.jobsMatched} jobs. Duration: ${(durationMs/1000).toFixed(1)}s`;
 
   // Pre-save validation: ensure no stats are NaN
   const numericFields = [

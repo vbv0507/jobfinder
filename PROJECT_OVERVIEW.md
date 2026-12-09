@@ -34,6 +34,7 @@ The **Job Search Pipeline** is the heart of RoleNova. It runs completely autonom
 ### Implementation Details
 - The pipeline utilizes a **Queue system** (`pipelineState`) to manage state and broadcast progress via `Socket.IO` to the frontend in real-time.
 - **Self-Healing**: If a scrape fails, the pipeline automatically retries, switches headers, or temporarily backs off to avoid IP bans.
+- **Pipeline counts** distinguish raw jobs returned by scrapers, jobs that pass validation, raw job records upserted, and jobs evaluated by AI. AI-evaluated counts exclude duplicates and jobs skipped by pre-evaluation checks.
 
 ---
 
