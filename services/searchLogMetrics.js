@@ -176,6 +176,14 @@ function toPlainNumericMap(value) {
     return Object.fromEntries(entries.filter(([, metric]) => isFiniteNumber(metric)));
 }
 
+function toValidationDropReasonMap(value) {
+    if (!Array.isArray(value)) return toPlainNumericMap(value);
+
+    return Object.fromEntries(value
+        .filter((entry) => typeof entry.reason === "string" && isFiniteNumber(entry.count))
+        .map((entry) => [entry.reason, entry.count]));
+}
+
 async function getSearchLogSnapshot() {
     const SearchLogSnapshot = require("../models/SearchLogSnapshot");
     const snapshot = await SearchLogSnapshot.findById("search-log-history").lean();
@@ -187,7 +195,7 @@ async function getSearchLogSnapshot() {
         totals: toPlainNumericMap(snapshot.totals),
         averages: toPlainNumericMap(snapshot.averages),
         averageCounts: toPlainNumericMap(snapshot.averageCounts),
-        validationDropsByReason: toPlainNumericMap(snapshot.validationDropsByReason),
+        validationDropsByReason: toValidationDropReasonMap(snapshot.validationDropsByReason),
         latestRunMetrics: toPlainNumericMap(snapshot.latestRunMetrics),
         archivedJobMetrics: toPlainNumericMap(snapshot.archivedJobMetrics)
     };

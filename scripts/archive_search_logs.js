@@ -169,16 +169,33 @@ async function summarizePreviouslyArchivedJobs() {
 }
 
 async function createVerifiedSearchLogBackup() {
-    if (fs.existsSync(SEARCH_LOG_BACKUP_PATH)) {
-        throw new Error("SearchLog backup already exists; refusing to overwrite it.");
-    }
-
     const expectedCount = await SearchLog.countDocuments();
     if (expectedCount === 0) throw new Error("No SearchLog documents exist to archive.");
 
+    if (fs.existsSync(SEARCH_LOG_BACKUP_PATH)) {
+        const reuseHash = process.argv
+            .find((argument) => argument.startsWith("--reuse-backup-sha256="))
+            ?.slice("--reuse-backup-sha256=".length)
+            .toLowerCase();
+        const backupHash = await hashFile(SEARCH_LOG_BACKUP_PATH);
+        if (!reuseHash || backupHash !== reuseHash) {
+            throw new Error("SearchLog backup exists; pass its verified SHA-256 with --reuse-backup-sha256 to reuse it.");
+        }
+
+        const { documentCount, summary } = await verifySearchLogBackup(expectedCount);
+        if (documentCount !== expectedCount) {
+            throw new Error(`Existing SearchLog backup count mismatch; expected ${expectedCount}, verified ${documentCount}.`);
+        }
+        return {
+            expectedCount,
+            summary,
+            backupHash,
+            backupBytes: fs.statSync(SEARCH_LOG_BACKUP_PATH).size
+        };
+    }
+
     const fileDescriptor = fs.openSync(SEARCH_LOG_BACKUP_PATH, "wx");
     const output = fs.createWriteStream(SEARCH_LOG_BACKUP_PATH, { fd: fileDescriptor });
-    const accumulator = createSearchLogAccumulator();
     let savedCount = 0;
 
     try {
@@ -193,7 +210,6 @@ async function createVerifiedSearchLogBackup() {
         const cursor = mongoose.connection.db.collection(SearchLog.collection.name).find({}).batchSize(200);
         try {
             for await (const document of cursor) {
-                addSearchLog(accumulator, document);
                 await writeLine(output, {
                     kind: "document",
                     collection: SearchLog.collection.name,
@@ -207,12 +223,11 @@ async function createVerifiedSearchLogBackup() {
 
         output.end();
         await once(output, "finish");
-        const verifiedCount = await verifySearchLogBackup(expectedCount);
-        if (savedCount !== expectedCount || verifiedCount !== expectedCount) {
-            throw new Error(`SearchLog backup count mismatch; expected ${expectedCount}, wrote ${savedCount}, verified ${verifiedCount}.`);
+        const { documentCount, summary } = await verifySearchLogBackup(expectedCount);
+        if (savedCount !== expectedCount || documentCount !== expectedCount) {
+            throw new Error(`SearchLog backup count mismatch; expected ${expectedCount}, wrote ${savedCount}, verified ${documentCount}.`);
         }
 
-        const summary = finalizeSearchLogSnapshot(accumulator, new Date());
         const backupHash = await hashFile(SEARCH_LOG_BACKUP_PATH);
         return {
             expectedCount,
@@ -232,6 +247,7 @@ async function verifySearchLogBackup(expectedCount) {
     const lines = readline.createInterface({ input, crlfDelay: Infinity });
     let manifest = null;
     let documentCount = 0;
+    const accumulator = createSearchLogAccumulator();
 
     for await (const line of lines) {
         const item = EJSON.parse(line);
@@ -247,13 +263,20 @@ async function verifySearchLogBackup(expectedCount) {
         if (item.kind !== "document" || item.collection !== SearchLog.collection.name) {
             throw new Error("SearchLog backup contains an unexpected record.");
         }
+        addSearchLog(accumulator, item.document);
         documentCount += 1;
     }
 
     if (!manifest || manifest.expectedDocumentCount !== expectedCount) {
         throw new Error("SearchLog backup manifest count mismatch.");
     }
-    return documentCount;
+    return {
+        documentCount,
+        summary: finalizeSearchLogSnapshot(
+            accumulator,
+            manifest.createdAt ? new Date(manifest.createdAt) : new Date()
+        )
+    };
 }
 
 async function main() {
@@ -274,7 +297,7 @@ async function main() {
             if (remainingCount !== 0) {
                 throw new Error("An incomplete SearchLog snapshot exists while logs remain; inspect the backup before retrying.");
             }
-            const verifiedCount = await verifySearchLogBackup(existingSnapshot.sourceLogCount);
+            const { documentCount: verifiedCount } = await verifySearchLogBackup(existingSnapshot.sourceLogCount);
             const backupHash = await hashFile(SEARCH_LOG_BACKUP_PATH);
             const backupBytes = fs.statSync(SEARCH_LOG_BACKUP_PATH).size;
             if (verifiedCount !== existingSnapshot.sourceLogCount ||
@@ -307,6 +330,8 @@ async function main() {
             backupSha256: backupHash,
             backupBytes,
             ...summary,
+            validationDropsByReason: Object.entries(summary.validationDropsByReason)
+                .map(([reason, count]) => ({ reason, count })),
             archivedJobMetrics
         });
         await snapshot.save();

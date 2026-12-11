@@ -6,6 +6,11 @@ const numericMap = () => ({
     default: () => new Map()
 });
 
+const validationDropSchema = new mongoose.Schema({
+    reason: { type: String, required: true },
+    count: { type: Number, required: true }
+}, { _id: false });
+
 const searchLogSnapshotSchema = new mongoose.Schema({
     _id: { type: String, default: "search-log-history" },
     active: { type: Boolean, default: false },
@@ -17,7 +22,7 @@ const searchLogSnapshotSchema = new mongoose.Schema({
     totals: numericMap(),
     averages: numericMap(),
     averageCounts: numericMap(),
-    validationDropsByReason: numericMap(),
+    validationDropsByReason: { type: [validationDropSchema], default: [] },
     latestRunAt: Date,
     latestRunMetrics: numericMap(),
     archivedJobMetrics: numericMap()

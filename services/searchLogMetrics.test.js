@@ -1,8 +1,10 @@
 const {
     createSearchLogAccumulator,
     addSearchLog,
-    finalizeSearchLogSnapshot
+    finalizeSearchLogSnapshot,
+    getSearchLogSnapshot
 } = require("./searchLogMetrics");
+const SearchLogSnapshot = require("../models/SearchLogSnapshot");
 
 describe("search log metric snapshots", () => {
     test("preserves numeric totals, status counts, averages, and latest-run values", () => {
@@ -67,5 +69,29 @@ describe("search log metric snapshots", () => {
         expect(snapshot.averages.durationMs).toBeNull();
         expect(snapshot.averageCounts.durationMs).toBeUndefined();
         expect(snapshot.totals.jobsScraped).toBe(0);
+    });
+
+    test("preserves validation reasons that contain MongoDB map-key characters", async () => {
+        const reason = 'Title missing target keywords (e.g. "software engineer")';
+        const record = new SearchLogSnapshot({
+            _id: "search-log-history",
+            active: true,
+            snapshotAt: new Date("2026-12-11T12:00:00Z"),
+            sourceLogCount: 1,
+            backupSha256: "a".repeat(64),
+            backupBytes: 10,
+            validationDropsByReason: [{ reason, count: 4 }]
+        });
+        await record.validate();
+
+        jest.spyOn(SearchLogSnapshot, "findById").mockReturnValue({
+            lean: () => Promise.resolve({
+                ...record.toObject(),
+                validationDropsByReason: [{ reason, count: 4 }]
+            })
+        });
+
+        const snapshot = await getSearchLogSnapshot();
+        expect(snapshot.validationDropsByReason).toEqual({ [reason]: 4 });
     });
 });
