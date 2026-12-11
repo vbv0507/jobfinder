@@ -145,7 +145,7 @@
                 <i class="fa-solid fa-database text-primary"></i>
                 All-Time Scraped & SDE Market Intelligence
             </h2>
-            <p class="text-xs text-textMuted mt-0.5">Cumulative metrics since project creation — SDE fresher vs experienced opportunities and profile match conversion.</p>
+            <p id="lifetime-metric-scope" class="text-xs text-textMuted mt-0.5">Historical job totals are incomplete until the verified baseline is available.</p>
         </div>
         <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center gap-1.5 self-start sm:self-auto">
             <i class="fa-solid fa-sparkles"></i> Lifetime DB Aggregate
@@ -169,7 +169,7 @@
                 <h3 class="text-sm font-semibold text-textMain flex items-center gap-2">
                     <i class="fa-solid fa-chart-pie text-primary"></i> SDE vs Non-SDE Market Breakdown
                 </h3>
-                <span class="text-xs text-textMuted">All Scraped Jobs</span>
+                <span class="text-xs text-textMuted">Evaluated job records</span>
             </div>
             <div class="h-60 relative flex justify-center items-center">
                 <canvas id="chart-sde-market"></canvas>
@@ -181,7 +181,7 @@
                 <h3 class="text-sm font-semibold text-textMain flex items-center gap-2">
                     <i class="fa-solid fa-user-gear text-success"></i> Your Profile Matched Roles
                 </h3>
-                <span class="text-xs text-textMuted">95 Matched Jobs</span>
+                <span id="chart-user-matched-count" class="text-xs text-textMuted">0 Matched Jobs</span>
             </div>
             <div class="h-60 relative flex justify-center items-center">
                 <canvas id="chart-user-matched-distribution"></canvas>
@@ -189,6 +189,22 @@
         </div>
     </div>
 </div>
+
+<div id="historical-scraper-summary" class="hidden mb-8 bg-surface border border-border rounded-xl shadow-sm p-5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+            <h2 class="text-lg font-semibold text-textMain">Historical Scraper Metrics</h2>
+            <p class="text-xs text-textMuted mt-1">Numeric summary of runs before the detailed logs were archived; new runs are separate.</p>
+        </div>
+        <span id="historical-scraper-snapshot-date" class="text-xs text-textMuted"></span>
+    </div>
+    <div id="historical-scraper-key-metrics" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4"></div>
+    <details class="border-t border-border pt-3">
+        <summary class="text-sm text-primary cursor-pointer">Show all archived numeric metrics</summary>
+        <div id="historical-scraper-all-metrics" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4"></div>
+    </details>
+</div>
+
 
 <!-- Digest & Verification Overview -->
 <div class="mb-8">

@@ -206,6 +206,7 @@ const buildDashboardPayload = async (forceRefresh = false) => {
         pipeline,
         metrics: analytics.metrics || {},
         stats: analytics.stats || {},
+        historicalSearchMetrics: analytics.historicalSearchMetrics || null,
         charts: analytics.charts || {},
         aiMetrics: analytics.aiMetrics || {},
         analytics,

@@ -25,6 +25,7 @@ const RejectedJob = require('../models/RejectedJob');
 // Services
 const pipelineState = require('../services/pipelineState');
 const { getLifetimeStats } = require('../services/jobStatsService');
+const { getActiveSearchLogSnapshot } = require('../services/searchLogMetrics');
 
 // Auth Middleware
 const requireAgentToken = (req, res, next) => {
@@ -84,15 +85,13 @@ router.get('/ping', (req, res) => {
 router.get('/status', async (req, res) => {
     try {
         const startOfDay = getISTStartOfDay();
-        const [rawToday, matchedToday, totalMatched, pendingEval, allTimeRaw, allTimeRejectedModels, reviewRejected, lifetime] = await Promise.all([
+        const [rawToday, matchedToday, pendingEval, lifetime, companiesMonitored, historicalSearchMetrics] = await Promise.all([
             RawJob.countDocuments({ scrapedAt: { $gte: startOfDay } }),
             MatchedJob.countDocuments({ createdAt: { $gte: startOfDay } }),
-            MatchedJob.countDocuments(),
             RawJob.countDocuments({ aiEvaluated: { $ne: true } }),
-            RawJob.countDocuments(),
-            RejectedJob.countDocuments().catch(() => 0),
-            MatchedJob.countDocuments({ status: 'rejected' }).catch(() => 0),
-            getLifetimeStats().catch(() => null)
+            getLifetimeStats(),
+            Company.countDocuments({ active: true }),
+            getActiveSearchLogSnapshot()
         ]);
 
         const snap = pipelineState.snapshot();
@@ -120,17 +119,20 @@ router.get('/status', async (req, res) => {
                 pendingEvaluation: pendingEval
             },
             totals: {
-                allTimeScraped: lifetime?.totalScrapedLifetime || 42895,
-                allTimeMatched: lifetime?.totalMatchedToUser || totalMatched,
-                allTimeRejected: lifetime?.totalRejected || 42735,
-                allTimeMatchRate: lifetime?.userMatchRate ? `${lifetime.userMatchRate}%` : '0.37%',
-                sdeFresher: lifetime?.totalSdeFresher || 1053,
-                sdeExperienced: lifetime?.totalSdeExp || 15186,
-                nonSde: lifetime?.totalNonSde || 26656,
-                companiesMonitored: 72,
-                reviewRejected: reviewRejected,
+                allTimeScraped: lifetime.totalScrapedLifetime,
+                allTimeMatched: lifetime.totalMatchedToUser,
+                allTimeRejected: lifetime.totalRejected,
+                allTimeMatchRate: lifetime.userMatchRate == null ? 'N/A' : `${lifetime.userMatchRate}%`,
+                sdeFresher: lifetime.totalSdeFresher,
+                sdeExperienced: lifetime.totalSdeExp,
+                nonSde: lifetime.totalNonSde,
+                lifetimeHistoryComplete: lifetime.lifetimeHistoryComplete,
+                lifetimeSnapshotAt: lifetime.lifetimeSnapshotAt,
+                companiesMonitored,
+                reviewRejected: lifetime.reviewRejectedCount,
                 db: mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected'
-            }
+            },
+            historicalSearchMetrics
         });
     } catch (err) {
         console.error('[Agent] /status error:', err.message);
@@ -151,25 +153,26 @@ router.get('/jobs/rejected', async (req, res) => {
         const [
             rawToday,
             matchedToday,
-            allTimeRaw,
-            allTimeMatched,
-            allTimeRejectedModels,
-            reviewRejected,
+            aiRejectedToday,
+            reviewRejectedToday,
+            lifetime,
             recentLog,
+            historicalSearchMetrics,
             sampleRejected
         ] = await Promise.all([
             RawJob.countDocuments({ scrapedAt: { $gte: startOfDay } }),
             MatchedJob.countDocuments({ createdAt: { $gte: startOfDay } }),
-            RawJob.countDocuments(),
-            MatchedJob.countDocuments(),
-            RejectedJob.countDocuments(),
-            MatchedJob.countDocuments({ status: 'rejected' }),
+            RejectedJob.countDocuments({ createdAt: { $gte: startOfDay } }),
+            MatchedJob.countDocuments({ status: 'rejected', updatedAt: { $gte: startOfDay } }),
+            getLifetimeStats(),
             SearchLog.findOne().sort({ createdAt: -1 }).select('validationDropsByReason createdAt'),
+            getActiveSearchLogSnapshot(),
             RejectedJob.find().sort({ createdAt: -1 }).limit(limit).select('role company reason score status createdAt')
         ]);
 
-        const todayRejected = Math.max(0, rawToday - matchedToday);
-        const allTimeRejectedTotal = allTimeRejectedModels > 0 ? allTimeRejectedModels : Math.max(0, allTimeRaw - allTimeMatched);
+        const todayRejected = aiRejectedToday + reviewRejectedToday;
+        const allTimeScraped = lifetime.cumulativeScrapedRuns;
+        const allTimeRejectedTotal = lifetime.totalRejected;
         const rawDrops = recentLog?.validationDropsByReason || {};
         const sortedReasons = Object.entries(rawDrops).sort((a, b) => b[1] - a[1]).slice(0, 15);
 
@@ -179,14 +182,15 @@ router.get('/jobs/rejected', async (req, res) => {
                 todayScraped: rawToday,
                 todayMatched: matchedToday,
                 todayRejected: todayRejected,
-                allTimeScraped: allTimeRaw,
-                allTimeMatched: allTimeMatched,
+                allTimeScraped,
+                allTimeMatched: lifetime.totalMatchedToUser,
                 allTimeRejected: allTimeRejectedTotal,
-                reviewRejected: reviewRejected,
+                reviewRejected: lifetime.reviewRejectedCount,
                 todayRejectionRate: rawToday > 0 ? `${((todayRejected / rawToday) * 100).toFixed(1)}%` : "N/A",
-                allTimeRejectionRate: allTimeRaw > 0 ? `${((allTimeRejectedTotal / allTimeRaw) * 100).toFixed(1)}%` : "N/A"
+                allTimeRejectionRate: allTimeScraped > 0 ? `${((allTimeRejectedTotal / allTimeScraped) * 100).toFixed(1)}%` : "N/A"
             },
             topRejectionReasons: Object.fromEntries(sortedReasons),
+            historicalValidationDropTotals: historicalSearchMetrics?.validationDropsByReason || {},
             recentRejectedSample: sampleRejected.map(j => ({
                 role: j.role,
                 company: j.company,

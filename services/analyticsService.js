@@ -4,19 +4,29 @@ const Company = require("../models/Company");
 const pipelineState = require("./pipelineState");
 const SearchLog = require("../models/SearchLog");
 const { getLifetimeStats } = require("./jobStatsService");
+const { getActiveSearchLogSnapshot } = require("./searchLogMetrics");
 
 let cachedAnalyticsData = null;
 let lastAnalyticsCacheTime = 0;
+let cachedSnapshotVersion = null;
 const ANALYTICS_CACHE_TTL = 30 * 1000; // 30 seconds
 
 function invalidateAnalyticsCache() {
     cachedAnalyticsData = null;
     lastAnalyticsCacheTime = 0;
+    cachedSnapshotVersion = null;
 }
 
 const getAnalyticsData = async (force = false) => {
     try {
-        if (!force && cachedAnalyticsData && (Date.now() - lastAnalyticsCacheTime < ANALYTICS_CACHE_TTL)) {
+        const searchLogSnapshot = await getActiveSearchLogSnapshot();
+        const snapshotVersion = searchLogSnapshot
+            ? `${new Date(searchLogSnapshot.snapshotAt).getTime()}:${searchLogSnapshot.active}`
+            : "none";
+        if (!force &&
+            cachedAnalyticsData &&
+            cachedSnapshotVersion === snapshotVersion &&
+            (Date.now() - lastAnalyticsCacheTime < ANALYTICS_CACHE_TTL)) {
             return cachedAnalyticsData;
         }
         
@@ -211,7 +221,18 @@ const getAnalyticsData = async (force = false) => {
             }
         ]);
         const systemMetrics = globalSearchLogStats.length > 0 ? globalSearchLogStats[0] : {};
-        
+        const historicalSearchMetrics = searchLogSnapshot ? {
+            snapshotAt: searchLogSnapshot.snapshotAt,
+            sourceLogCount: searchLogSnapshot.sourceLogCount,
+            statusCounts: searchLogSnapshot.statusCounts,
+            totals: searchLogSnapshot.totals,
+            averages: searchLogSnapshot.averages,
+            averageCounts: searchLogSnapshot.averageCounts,
+            validationDropsByReason: searchLogSnapshot.validationDropsByReason,
+            latestRunAt: searchLogSnapshot.latestRunAt,
+            latestRunMetrics: searchLogSnapshot.latestRunMetrics,
+            archivedJobMetrics: searchLogSnapshot.archivedJobMetrics
+        } : null;
         
         const lastSuccess = await SearchLog.findOne({ status: { $in: ["Success", "Partial Success"] } }).sort({ completedAt: -1 });
         const latestRun = await SearchLog.findOne({ status: { $ne: "Running" } }).sort({ startedAt: -1, createdAt: -1 }).lean();
@@ -279,8 +300,8 @@ const getAnalyticsData = async (force = false) => {
                 avgRuntimeMs: Math.round(systemMetrics.avgRuntime || 0),
                 avgJobsFound: Math.round(systemMetrics.avgJobsFound || 0),
                 avgMatches: Math.round(systemMetrics.avgMatches || 0),
-                successRate: latestCompaniesScanned > 0 ? Math.round((latestSuccessfulCompanies / latestCompaniesScanned) * 100) : 100,
-                failureRate: latestCompaniesScanned > 0 ? Math.round((latestFailedCompanies / latestCompaniesScanned) * 100) : 0,
+                successRate: latestCompaniesScanned > 0 ? Math.round((latestSuccessfulCompanies / latestCompaniesScanned) * 100) : null,
+                failureRate: latestCompaniesScanned > 0 ? Math.round((latestFailedCompanies / latestCompaniesScanned) * 100) : null,
                 skippedRuns: latestCachedCompanies,
                 lastSuccessfulRun: lastSuccess ? lastSuccess.completedAt : null,
                 nextScheduledRun: pipelineState.nextRunTime,
@@ -303,11 +324,15 @@ const getAnalyticsData = async (force = false) => {
                 userMatchedSdeFresher: lifetimeStats.userMatchedSdeFresher,
                 userMatchedSdeExp: lifetimeStats.userMatchedSdeExp,
                 userMatchedNonSde: lifetimeStats.userMatchedNonSde,
+                lifetimeHistoryComplete: lifetimeStats.lifetimeHistoryComplete,
+                lifetimeSnapshotAt: lifetimeStats.lifetimeSnapshotAt,
                 sdeMarketShare: lifetimeStats.sdeMarketShare,
                 fresherPercentageOfSde: lifetimeStats.fresherPercentageOfSde,
                 userMatchRate: lifetimeStats.userMatchRate
             },
             lifetime: lifetimeStats,
+            systemMetrics,
+            historicalSearchMetrics,
             metrics: {
                 "Actually Scraped": latestCompaniesScanned,
                 "Cached Companies": latestCachedCompanies,
@@ -322,8 +347,8 @@ const getAnalyticsData = async (force = false) => {
                 "Validation Failures": latest.validationDrops || 0,
                 "ATS Changed": latest.atsChanged || 0,
                 "Cloudflare Blocks": latest.blocked || 0,
-                "Average Runtime": latest.durationMs || 0,
-                "Average Company Time": latest.averageCompanyTime || 0,
+                "Average Runtime": latestRun ? latest.durationMs : null,
+                "Average Company Time": latestRun ? latest.averageCompanyTime : null,
                 "Axios Requests": latest.axiosSuccessCount || 0,
                 "Puppeteer Fallbacks": latest.puppeteerFallbackCount || 0,
                 "Headers Sanitized": latest.headerSanitizedCount || 0
@@ -343,6 +368,7 @@ const getAnalyticsData = async (force = false) => {
 
         cachedAnalyticsData = analyticsResult;
         lastAnalyticsCacheTime = Date.now();
+        cachedSnapshotVersion = snapshotVersion;
 
         return analyticsResult;
     } catch (error) {

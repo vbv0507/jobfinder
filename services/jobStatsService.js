@@ -3,9 +3,10 @@ const RejectedJob = require("../models/RejectedJob");
 const RawJob = require("../models/RawJob");
 const SearchLog = require("../models/SearchLog");
 const RedisStatsService = require("./redis/redisStatsService");
-
+const { getSearchLogSnapshot } = require("./searchLogMetrics");
 let cachedStats = null;
 let lastCacheTime = 0;
+let cachedSnapshotVersion = null;
 const CACHE_TTL_MS = 60 * 1000; // 1 minute in-memory cache
 
 const SDE_REGEX = /sde|software|developer|backend|frontend|fullstack|full-stack|web|engineer|node|react|java|python|golang|c\+\+|api|cloud|devops|data engineer|systems engineer|programmer/i;
@@ -32,9 +33,9 @@ function classifyJob(job) {
     return { isSde, isFresher };
 }
 
-async function computeLifetimeStats() {
+async function computeLifetimeStats(snapshot) {
     const [matched, rejected, pendingRawCount, totalRawCount, searchLogAgg] = await Promise.all([
-        MatchedJob.find({}, "role jobDomain experienceMatch reason score").lean(),
+        MatchedJob.find({}, "role jobDomain experienceMatch reason score status").lean(),
         RejectedJob.find({}, "role jobDomain experienceMatch reason score").lean(),
         RawJob.countDocuments({ aiEvaluated: { $ne: true } }),
         RawJob.countDocuments(),
@@ -48,6 +49,8 @@ async function computeLifetimeStats() {
             }
         ])
     ]);
+    const archivedJobMetrics = snapshot?.archivedJobMetrics || {};
+    const archivedMetric = (field) => Number.isFinite(archivedJobMetrics[field]) ? archivedJobMetrics[field] : 0;
 
     let matchedSdeFresher = 0;
     let matchedSdeExp = 0;
@@ -81,26 +84,43 @@ async function computeLifetimeStats() {
         }
     });
 
-    const totalMatched = matched.length;
-    const totalRejected = rejected.length;
+    matchedSdeFresher += archivedMetric("matchedSdeFresher");
+    matchedSdeExp += archivedMetric("matchedSdeExp");
+    matchedNonSdeFresher += archivedMetric("matchedNonSdeFresher");
+    matchedNonSdeExp += archivedMetric("matchedNonSdeExp");
+    rejSdeFresher += archivedMetric("rejectedSdeFresher");
+    rejSdeExp += archivedMetric("rejectedSdeExp");
+    rejNonSdeFresher += archivedMetric("rejectedNonSdeFresher");
+    rejNonSdeExp += archivedMetric("rejectedNonSdeExp");
+
+    const archivedMatchedCount = archivedMetric("matchedCount");
+    const archivedRejectedCount = archivedMetric("aiRejectedCount");
+    const totalMatched = matched.length + archivedMatchedCount;
+    const totalRejected = rejected.length + archivedRejectedCount;
     const totalProcessed = totalMatched + totalRejected;
+    const reviewRejectedCount = matched.filter((job) => job.status === "rejected").length +
+        archivedMetric("reviewRejectedCount");
 
     const totalSdeFresher = matchedSdeFresher + rejSdeFresher;
     const totalSdeExp = matchedSdeExp + rejSdeExp;
     const totalSde = totalSdeFresher + totalSdeExp;
     const totalNonSde = (matchedNonSdeFresher + matchedNonSdeExp + rejNonSdeFresher + rejNonSdeExp);
 
-    const cumulativeScraped = (searchLogAgg && searchLogAgg[0] && searchLogAgg[0].totalJobsScraped) || totalProcessed;
+    const archivedScrapedRuns = snapshot?.active ? (snapshot.totals?.jobsScraped || 0) : 0;
+    const cumulativeScraped = (searchLogAgg[0]?.totalJobsScraped || 0) + archivedScrapedRuns;
 
     const sdeMarketShare = totalProcessed > 0 ? Math.round((totalSde / totalProcessed) * 100) : 0;
     const fresherPercentageOfSde = totalSde > 0 ? Math.round((totalSdeFresher / totalSde) * 100) : 0;
-    const userMatchRate = totalProcessed > 0 ? ((totalMatched / totalProcessed) * 100).toFixed(2) : "0.00";
+    const userMatchRate = totalProcessed > 0 ? ((totalMatched / totalProcessed) * 100).toFixed(2) : null;
 
     return {
-        totalScrapedLifetime: totalProcessed,
+        lifetimeHistoryComplete: Boolean(snapshot?.archivedJobMetrics && Object.keys(snapshot.archivedJobMetrics).length > 0),
+        lifetimeSnapshotAt: snapshot?.snapshotAt || null,
+        totalScrapedLifetime: cumulativeScraped,
         cumulativeScrapedRuns: cumulativeScraped,
         totalMatchedToUser: totalMatched,
         totalRejected: totalRejected,
+        reviewRejectedCount,
         rawQueueCount: pendingRawCount,
         totalRawInDatabase: totalRawCount,
         
@@ -126,10 +146,19 @@ async function computeLifetimeStats() {
 
 async function getLifetimeStats(force = false) {
     const now = Date.now();
+    const snapshot = await getSearchLogSnapshot();
+    const snapshotVersion = snapshot
+        ? `${snapshot.snapshotAt ? new Date(snapshot.snapshotAt).getTime() : 0}:${snapshot.active}`
+        : "none";
     if (!force) {
-        if (cachedStats && (now - lastCacheTime < CACHE_TTL_MS)) {
+        if (cachedStats &&
+            cachedSnapshotVersion === snapshotVersion &&
+            (now - lastCacheTime < CACHE_TTL_MS)) {
             return cachedStats;
         }
+    }
+
+    if (!force && !snapshot) {
         try {
             const redisStats = await RedisStatsService.getLifetimeStats();
             if (redisStats && redisStats.totalScrapedLifetime > 0) {
@@ -141,14 +170,16 @@ async function getLifetimeStats(force = false) {
                     lastCalculatedAt: new Date()
                 };
                 lastCacheTime = now;
+                cachedSnapshotVersion = snapshotVersion;
                 return cachedStats;
             }
         } catch (e) {}
     }
 
     try {
-        cachedStats = await computeLifetimeStats();
+        cachedStats = await computeLifetimeStats(snapshot);
         lastCacheTime = now;
+        cachedSnapshotVersion = snapshotVersion;
         RedisStatsService.seedLifetimeStats(cachedStats).catch(() => {});
         return cachedStats;
     } catch (err) {

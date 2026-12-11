@@ -13,7 +13,7 @@
                 <h3 class="text-lg font-semibold text-textMain flex items-center gap-2">
                     <i class="fa-solid fa-database text-primary"></i> All-Time Job Database & SDE Intelligence
                 </h3>
-                <p class="text-xs text-textMuted mt-0.5">Cumulative metrics since project creation — SDE fresher vs experienced opportunities and profile match conversion.</p>
+                <p id="analytics-lifetime-scope" class="text-xs text-textMuted mt-0.5">Historical job totals are incomplete until the verified baseline is available.</p>
             </div>
             <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center gap-1.5 self-start sm:self-auto">
                 <i class="fa-solid fa-sparkles"></i> Lifetime DB Stats
@@ -24,7 +24,7 @@
             <div class="bg-background border border-border rounded-lg p-3.5">
                 <p class="text-xs text-textMuted font-medium uppercase mb-1">Total Scraped</p>
                 <p class="text-2xl font-bold text-textMain" id="analytic-total-scraped">--</p>
-                <p class="text-xs text-primary mt-0.5">All-time processed</p>
+                <p class="text-xs text-primary mt-0.5">Scrape events; repeats possible</p>
             </div>
             <div class="bg-background border border-border rounded-lg p-3.5">
                 <p class="text-xs text-textMuted font-medium uppercase mb-1">Matched to You</p>
@@ -57,7 +57,7 @@
     <!-- SDE Market Breakdown Chart -->
     <div class="bg-surface border border-border rounded-xl shadow-sm p-6">
         <h3 class="text-lg font-semibold text-textMain mb-4 flex items-center gap-2">
-            <i class="fa-solid fa-chart-pie text-primary"></i> SDE Market Distribution (All Jobs)
+            <i class="fa-solid fa-chart-pie text-primary"></i> SDE Market Distribution (Evaluated Jobs)
         </h3>
         <div class="relative w-full flex justify-center h-64">
             <canvas id="sdeMarketChart"></canvas>
@@ -131,6 +131,13 @@
     }
 
     function renderLifetimeStats(stats = {}) {
+        const scope = document.getElementById('analytics-lifetime-scope');
+        if (scope) {
+            scope.textContent = stats.lifetimeHistoryComplete
+                ? `Includes the verified historical job snapshot${stats.lifetimeSnapshotAt ? ` from ${new Date(stats.lifetimeSnapshotAt).toLocaleString()}` : ''}. Scrape totals count run events; repeats may be included.`
+                : 'Historical job totals are incomplete until the verified baseline is available. Scrape totals count run events; repeats may be included.';
+        }
+
         const elTotal = document.getElementById('analytic-total-scraped');
         const elMatched = document.getElementById('analytic-matched-user');
         const elMatchRate = document.getElementById('analytic-match-rate');
@@ -141,7 +148,7 @@
 
         if (elTotal && stats.totalScrapedLifetime !== undefined) elTotal.innerText = Number(stats.totalScrapedLifetime).toLocaleString();
         if (elMatched && stats.totalMatchedToUser !== undefined) elMatched.innerText = Number(stats.totalMatchedToUser).toLocaleString();
-        if (elMatchRate && stats.userMatchRate !== undefined) elMatchRate.innerText = `${stats.userMatchRate}% rate`;
+        if (elMatchRate) elMatchRate.innerText = stats.userMatchRate == null ? 'N/A rate' : `${stats.userMatchRate}% rate`;
         if (elFresher && stats.totalSdeFresher !== undefined) elFresher.innerText = Number(stats.totalSdeFresher).toLocaleString();
         if (elExp && stats.totalSdeExp !== undefined) elExp.innerText = Number(stats.totalSdeExp).toLocaleString();
         if (elNonSde && stats.totalNonSde !== undefined) elNonSde.innerText = Number(stats.totalNonSde).toLocaleString();

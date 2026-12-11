@@ -97,7 +97,8 @@ router.get('/metrics', requireAdmin, async (req, res) => {
             "Provider Usage": analytics.aiMetrics?.providerStats || [],
             "Average AI Time": analytics.systemMetrics?.avgEvaluationTime || 0,
             "Average Runtime": analytics.systemMetrics?.avgRuntime || 0,
-            "Listener Uptime": process.uptime()
+            "Listener Uptime": process.uptime(),
+            historicalSearchMetrics: analytics.historicalSearchMetrics
         };
         res.json(metrics);
     } catch (e) {
