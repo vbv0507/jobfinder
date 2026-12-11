@@ -4,8 +4,7 @@ const chalk = require('chalk');
 const RawJob = require('../../models/RawJob');
 const Company = require('../../models/Company');
 const MatchedJob = require('../../models/MatchedJob');
-const { getActiveProfile, getSkipReason } = require('./aiEvaluationService');
-const { evaluateJob } = require('../geminiService');
+const { getActiveProfile, getSkipReason, runEvaluationPipeline } = require('./aiEvaluationService');
 const { saveMatchedJob, savePreFilteredRejection } = require('./storageService');
 const { saveTrainingSample } = require('../trainingDatasetService');
 const { getLifetimeStats } = require('../jobStatsService');
@@ -80,10 +79,18 @@ async function runRawQueuePipeline(options = {}) {
         }
 
         // Run AI evaluation
-        aiEvaluatedCount++;
         try {
-            const analysis = await evaluateJob(rawJob, profile, aiState);
+            const result = await runEvaluationPipeline(rawJob, profile, aiState);
 
+            if (result.skipped) {
+                rejectedCount++;
+                await savePreFilteredRejection(rawJob, company, rawJob, result.reason);
+                console.log(chalk.gray(`${progress} ⏩ Skipped (Description): ${company.name} - ${jobTitle} (${result.reason})`));
+                continue;
+            }
+
+            aiEvaluatedCount++;
+            const analysis = result.analysis;
             if (analysis) {
                 try {
                     await saveTrainingSample(rawJob, company, analysis, `RAW-QUEUE-${Date.now()}`, 'RawQueuePipeline');

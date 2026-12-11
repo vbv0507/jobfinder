@@ -77,7 +77,7 @@ RoleNova is designed to run in three independent parts when a 24x7 server is not
 | Telegram sync | GitHub Actions | Every 15 minutes; reads only messages newer than the MongoDB cursor. |
 | Daily email digest | GitHub Actions | 8:00 PM IST daily. |
 
-The Render service must use `BACKGROUND_JOBS_ENABLED=false`. This prevents a sleeping/restarting web server from running a second scheduler or Telegram listener. Redis is optional: without `REDIS_URL`, each short GitHub job and the web service use the existing in-memory fallback.
+The Render service must use `BACKGROUND_JOBS_ENABLED=false`. This prevents a sleeping/restarting web server from running a second scheduler or Telegram listener. No Redis service is required. AI evaluation results and dashboard views use process-local memory caches, which are cleared when the process restarts and are not shared across instances.
 The Render web service may sleep while idle; do not configure an external uptime monitor to ping it just to keep it awake. The first request after idle may take longer while it starts. GitHub Actions runs the scraping and digest jobs independently of Render.
 
 #### 1. GitHub Actions secrets

@@ -1,5 +1,5 @@
 /**
- * RoleNova Centralized High-Performance In-Memory & Redis Cache Manager
+ * In-memory cache for dashboard and analytics views.
  * Provides sub-millisecond retrieval (< 5ms) and smart invalidation for all dashboard, analytics, and table views.
  */
 

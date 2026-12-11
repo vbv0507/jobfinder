@@ -34,7 +34,7 @@ The **Job Search Pipeline** is the heart of RoleNova. It runs completely autonom
 ### Implementation Details
 - The pipeline utilizes a **Queue system** (`pipelineState`) to manage state and broadcast progress via `Socket.IO` to the frontend in real-time.
 - **Self-Healing**: If a scrape fails, the pipeline automatically retries, switches headers, or temporarily backs off to avoid IP bans.
-- **Pipeline counts** distinguish raw jobs returned by scrapers, jobs that pass validation, raw job records upserted, and jobs evaluated by AI. AI-evaluated counts exclude duplicates and jobs skipped by pre-evaluation checks.
+- **Reusable sequential scraper (`services/companyScraperService.js`)**: `scrapeCompanies(companies)` accepts company objects with a name and career-page URL, uses the configured ATS adapter, and returns each company's jobs or error. Companies are processed one at a time; a failure is reported in that company's result without stopping the remaining companies. This helper returns scraped data only and does not save it to MongoDB or run AI evaluation.
 
 ---
 
@@ -525,7 +525,7 @@ Previously, raw scraped jobs that were skipped by pre-AI heuristic filters (e.g.
 
 ---
 
-## 🚀 15. Fleetwide ATS Scraper Overhaul & Redis High-Performance Architecture (2026-08-30)
+## 🚀 15. Fleetwide ATS Scraper Overhaul & Simplified Runtime (2026-08-30)
 
 ### 1. Fleetwide Seeded Company Repair & Ashby Adapter
 - **Universal Ashby Adapter (`services/ats/providers/Priority1/AshbyAdapter.js`, `services/ats/AdapterFactory.js`)**: Built and integrated a dedicated Priority 1 Ashby ATS adapter that parses job listings directly from official Ashby APIs.
@@ -535,12 +535,11 @@ Previously, raw scraped jobs that were skipped by pre-AI heuristic filters (e.g.
   - **Lever**: Palantir (307 jobs), Zeta (20 jobs).
   - **SmartRecruiters**: ServiceNow (557 jobs), Western Digital (365 jobs), Freshworks (161 jobs), Swiggy (75 jobs).
 
-### 2. Redis Integration (Points 2–5 Architecture)
-- **Resilient Redis Connection Manager (`config/redis.js`)**: Supports `REDIS_URL`, `UPSTASH_REDIS_URL`, and `REDIS_HOST` with connection pooling, auto-reconnect, and an embedded in-memory fallback store with zero breaking dependencies.
-- **Point 2: True Async Job Queuing (`services/redis/redisQueueService.js`)**: High-throughput Redis queue supporting `p-limit` concurrent worker pool execution (5–10 parallel evaluations across Gemini and rotating Groq keys).
-- **Point 3: Sub-Millisecond Distributed Locking (`services/redis/redisLockService.js`)**: Native atomic `SET NX PX` distributed locks with automated renewal tokens for pipeline executions and Telegram listeners, eliminating MongoDB locking overhead.
-- **Point 4: O(1) Lifetime Metrics & Counters (`services/redis/redisStatsService.js`, `services/jobStatsService.js`)**: Atomic `HINCRBY` / `HGETALL` lifetime metrics providing sub-millisecond dashboard stats with 0 database roundtrips.
-- **Point 5: ATS Scraper & AI LLM Evaluation Cache (`services/redis/redisCacheService.js`, `services/geminiService.js`)**: Caches deterministic hashes of job descriptions and candidate profile evaluations with a 14-day TTL, reducing duplicate AI evaluation latency from ~2,500ms to **< 2ms** and preserving daily LLM API quotas.
+### 2. Process-Local Caching & Database Coordination
+- **AI evaluation cache (`services/evaluationCacheService.js`)**: Stores successful evaluations in process memory for up to 14 days. Entries are not shared between instances and are cleared when the process restarts.
+- **Dashboard and analytics cache (`services/cacheManager.js`)**: Keeps short-lived view data in process memory.
+- **Lifetime statistics (`services/jobStatsService.js`)**: Computes totals from MongoDB and caches them in process memory for one minute.
+- **Pipeline coordination (`models/PipelineLock.js`)**: Uses MongoDB for the distributed pipeline lock. No Redis server or Redis client is required.
 
 ---
 
@@ -584,8 +583,8 @@ Unleashed RoleNova to maximum computing throughput for scalable cloud environmen
    - Upgraded start script to `"start": "node --max-old-space-size=1024 index.js"`, unlocking full memory headroom for concurrent operations.
 2. **High-Concurrency Scraper Pool (`cron/jobSearchCron.js`)**:
    - Scaled `pLimit` concurrency to **8 parallel worker threads**, allowing 47+ seeded tech companies to be discovered, parsed, and evaluated simultaneously in seconds.
-3. **Async Queue & AI Evaluation Throughput (`services/redis/redisQueueService.js`)**:
-   - Increased Redis & in-memory async worker pool concurrency to **8 parallel tasks** (`QUEUE_CONCURRENCY=8`).
+3. **Raw-Job Evaluation Throughput (`services/pipeline/rawQueueService.js`)**:
+   - Processes pending jobs from MongoDB through the AI evaluation pipeline using the configured worker pool.
 
 ---
 
@@ -799,9 +798,9 @@ Conducted an exhaustive manual audit and automated scraper validation across all
    - **SmartRecruiters (`SmartRecruitersAdapter.js`)**: Multi-page pagination with country code normalization for **Freshworks, Swiggy, Western Digital, ServiceNow**.
 4. **Seed & Database Synchronization (`scripts/sync_companies_seed.js`)**:
    - Created dedicated synchronization utility ensuring MongoDB `Company` records match exact `utils/companies.js` ATS signatures and configurations.
-5. **Comprehensive Audit Tooling & Generated Reports**:
+5. **Comprehensive Audit Tooling**:
    - Script: `scripts/audit_72_companies.js`
-   - Detailed JSON Report: `reports/audit-72-companies.json`
+   - Detailed report files are generated when the audit is run; historical outputs are not retained.
  ---
 
 ## 👤 29. Candidate Profile Resume Synchronization (2026-09-01)
@@ -904,7 +903,7 @@ Executed a comprehensive audit across all 72 active career portals, resolved a c
    - **100% Success Rate**: **72 / 72 companies** scraped without errors.
    - **Total Raw Jobs Discovered**: **13,315 live postings**.
    - **Total Filter-Validated Jobs**: **12,480 postings**.
-   - Generated detailed markdown breakdown in `reports/audit-72-companies.md` and machine-readable data in `reports/audit-72-companies.json`.
+   - The audit script can regenerate detailed Markdown and JSON reports when needed; generated reports are not retained in the workspace.
 
 2. **ADP Scraper Cloud Resiliency**:
    - Protected `AdpAdapter` against cloud/container environments (e.g. minimal Linux images on Render/Docker lacking `libnspr4.so` / error code 127).

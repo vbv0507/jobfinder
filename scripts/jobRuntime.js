@@ -1,7 +1,6 @@
 require("dotenv").config();
 
 const mongoose = require("mongoose");
-const { client: redisClient } = require("../config/redis");
 
 const requireEnvironment = (names) => {
   const missing = names.filter((name) => !process.env[name]);
@@ -16,7 +15,6 @@ const runWithDatabase = async (task) => {
     return await task();
   } finally {
     if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
-    if (typeof redisClient.quit === "function") await redisClient.quit();
   }
 };
 

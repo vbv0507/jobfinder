@@ -3,6 +3,7 @@ const CandidateProfile = require("../../models/CandidateProfile");
 const fallbackProfile = require("../../profile");
 const { classifyDomain } = require("../../utils/domains");
 const pipelineState = require("../pipelineState");
+const { ensureJobDescription } = require("../jobDescriptionService");
 
 const STRICT_LOCATION_MATCH = process.env.STRICT_LOCATION_MATCH !== "false";
 
@@ -151,6 +152,15 @@ const runEvaluationPipeline = async (job, profile, aiState) => {
     return { skipped: true, reason: skipReason };
   }
 
+  const descriptionResult = await ensureJobDescription(job);
+  if (!descriptionResult.ready) {
+    return {
+      skipped: true,
+      reason: descriptionResult.reason,
+      descriptionUpdated: descriptionResult.enriched,
+    };
+  }
+
   aiState.calls++;
   
   const analysis = await evaluateJob(job, profile, aiState);
@@ -191,7 +201,7 @@ const runEvaluationPipeline = async (job, profile, aiState) => {
     return { skipped: true, reason: "Evaluator failed for this job" };
   }
 
-  return { skipped: false, analysis };
+  return { skipped: false, analysis, descriptionUpdated: descriptionResult.enriched };
 };
 
 module.exports = { getJobText, hasEntryLevelSignal, getRoleAlignmentReason, getSkipReason, getActiveProfile, runEvaluationPipeline };

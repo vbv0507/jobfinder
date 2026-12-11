@@ -261,6 +261,11 @@ const verifyLocalJobs = async () => {
                 try {
                     const result = await runEvaluationPipeline(jobToEvaluate, profile, aiState);
 
+                    if (result?.descriptionUpdated && raw) {
+                        raw.description = jobToEvaluate.description;
+                        await raw.save();
+                    }
+
                     if (result && result.skipped) {
                         // Pre-filter rejected
                         stats.rejected++;
@@ -433,6 +438,11 @@ const reEvaluateSingleJob = async (jobId) => {
 
     const MATCH_THRESHOLD = Number(process.env.MATCH_THRESHOLD || 70);
     const result = await runEvaluationPipeline(jobToEvaluate, profile, aiState);
+
+    if (result?.descriptionUpdated && raw) {
+        raw.description = jobToEvaluate.description;
+        await raw.save();
+    }
 
     if (!result) {
         return { outcome: 'failed', reason: 'No result from evaluation pipeline' };

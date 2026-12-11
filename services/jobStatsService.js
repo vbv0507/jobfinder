@@ -2,7 +2,6 @@ const MatchedJob = require("../models/MatchedJob");
 const RejectedJob = require("../models/RejectedJob");
 const RawJob = require("../models/RawJob");
 const SearchLog = require("../models/SearchLog");
-const RedisStatsService = require("./redis/redisStatsService");
 const { getSearchLogSnapshot } = require("./searchLogMetrics");
 let cachedStats = null;
 let lastCacheTime = 0;
@@ -158,29 +157,10 @@ async function getLifetimeStats(force = false) {
         }
     }
 
-    if (!force && !snapshot) {
-        try {
-            const redisStats = await RedisStatsService.getLifetimeStats();
-            if (redisStats && redisStats.totalScrapedLifetime > 0) {
-                cachedStats = {
-                    ...redisStats,
-                    sdeMarketShare: redisStats.totalScrapedLifetime > 0 ? Math.round(((redisStats.totalSdeFresher + redisStats.totalSdeExp) / redisStats.totalScrapedLifetime) * 100) : 0,
-                    fresherPercentageOfSde: (redisStats.totalSdeFresher + redisStats.totalSdeExp) > 0 ? Math.round((redisStats.totalSdeFresher / (redisStats.totalSdeFresher + redisStats.totalSdeExp)) * 100) : 0,
-                    userMatchRate: redisStats.totalScrapedLifetime > 0 ? ((redisStats.totalMatchedToUser / redisStats.totalScrapedLifetime) * 100).toFixed(2) : "0.00",
-                    lastCalculatedAt: new Date()
-                };
-                lastCacheTime = now;
-                cachedSnapshotVersion = snapshotVersion;
-                return cachedStats;
-            }
-        } catch (e) {}
-    }
-
     try {
         cachedStats = await computeLifetimeStats(snapshot);
         lastCacheTime = now;
         cachedSnapshotVersion = snapshotVersion;
-        RedisStatsService.seedLifetimeStats(cachedStats).catch(() => {});
         return cachedStats;
     } catch (err) {
         console.error("[JobStatsService] Error calculating lifetime stats:", err);

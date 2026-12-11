@@ -610,22 +610,14 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
               const result = await withLogContext({ stage: "AI Evaluation", provider: "AI_Engine" }, async () => {
                   return await runEvaluationPipeline(job, profile, aiState);
               });
+              if (result.descriptionUpdated && job.description !== rawJob.description) {
+                rawJob.description = job.description;
+                await rawJob.save();
+              }
               if (result.analysis && result.analysis.evaluationTimeMs) {
                   stats.totalEvaluationTimeMs += result.analysis.evaluationTimeMs;
               }
               
-              companyAiEvaluated++;
-              stats.aiEvaluations++;
-              stats.jobsEvaluated++;
-              companyMetrics.funnel.aiEvaluated++;
-              
-              if (result.analysis && result.analysis.provider) {
-                  pipelineState.currentAiProvider = result.analysis.provider.toLowerCase();
-              } else if (!result.skipped) {
-                  pipelineState.currentAiProvider = 'gemini';
-              }
-              pipelineState.jobsEvaluated++;
-
               if (result.skipped) {
                 console.log(chalk.gray(`Skipped analysis for ${job.title}: ${result.reason}`));
                 logEvent("AI Evaluation", "INFO", `Skipped ${job.title}: ${result.reason}`);
@@ -633,6 +625,13 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
                 await savePreFilteredRejection(rawJob, company, job, result.reason);
                 return;
               }
+
+              companyAiEvaluated++;
+              stats.aiEvaluations++;
+              stats.jobsEvaluated++;
+              companyMetrics.funnel.aiEvaluated++;
+              pipelineState.jobsEvaluated++;
+              pipelineState.currentAiProvider = result.analysis?.provider?.toLowerCase() || 'gemini';
               
               logEvent("AI Evaluation", "SUCCESS", `Evaluated ${job.title} using ${pipelineState.currentAiProvider}: Score ${result.analysis?.score}`);
 

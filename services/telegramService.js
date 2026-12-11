@@ -444,6 +444,11 @@ const processJobUrl = async (url, telegramCompany, profile, structuredData, sour
         const result = await aiEvaluationService.runEvaluationPipeline(job, profile, aiState);
         logWithTime(`[INFO] AI Evaluation Completed`);
 
+        if (result.descriptionUpdated && job.description !== rawJob.description) {
+            rawJob.description = job.description;
+            await rawJob.save();
+        }
+
         if (result.skipped) {
             console.log(`  │  ⚠️  SKIPPED: ${result.reason}`);
             logWithTime(`[WARNING] Skipped Gemini for ${job.title}: ${result.reason}`);
