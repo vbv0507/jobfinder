@@ -10,6 +10,7 @@ const rateLimit = require("express-rate-limit");
 const mongoSanitize = require("./middleware/mongoSanitize");
 const { clerkMiddleware, requireAuth } = require("./middleware/authMiddleware");
 const connectDB = require("./config/db");
+const fs = require("fs");
 const path = require("path");
 
 const companyRoutes = require("./routes/companyRoutes");
@@ -41,7 +42,7 @@ app.use(helmet({
 app.use(compression());
 app.use(cookieParser());
 app.use(express.json());
-app.use(express.static("public"));
+app.use(express.static(path.join(__dirname, "public")));
 
 // Request Logging Middleware
 app.use((req, res, next) => {
@@ -85,7 +86,7 @@ app.use((req, res, next) => {
 });
 
 app.set("view engine", "ejs");
-app.set("views", "./views");
+app.set("views", path.join(__dirname, "views"));
 
 app.get("/login", (req, res) => {
     if (req.auth && req.auth.userId) return res.redirect("/");
@@ -99,6 +100,51 @@ app.use("/api/telegram", telegramRoutes);
 app.use("/api/system", systemRoutes);
 app.use("/admin", adminRoutes);
 app.use("/api/agent", agentRoutes); // Spider AI control plane
+
+app.get("/api/auth/me", requireAuth, (req, res) => {
+    const { isSuperAdminUser, isAdminUser } = require("./middleware/authMiddleware");
+    const user = req.user;
+    res.json({
+        success: true,
+        user: {
+            _id: user._id || null,
+            fullName: user.fullName || (user.isSystem ? "System" : ""),
+            email: user.email || "",
+            imageUrl: user.imageUrl || "",
+            role: user.role || "viewer",
+            viewAccess: user.viewAccess || "granted",
+            isActive: Boolean(user.isSystem || user.isActive),
+            isAdmin: isAdminUser(user),
+            isSuperAdmin: isSuperAdminUser(user)
+        }
+    });
+});
+
+app.get("/api/evidence", requireAuth, async (req, res) => {
+    const evidencePath = path.join(__dirname, "evidence.json");
+    try {
+        const raw = await fs.promises.readFile(evidencePath, "utf8");
+        const parsed = JSON.parse(raw);
+        res.json({ success: true, evidence: Array.isArray(parsed) ? parsed : [parsed] });
+    } catch (err) {
+        if (err.code === "ENOENT") {
+            return res.json({ success: true, evidence: [] });
+        }
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+app.get("/api/evidence/download/json", requireAuth, (req, res) => {
+    const { isAdminUser } = require("./middleware/authMiddleware");
+    if (!isAdminUser(req.user)) {
+        return res.status(403).json({ success: false, message: "Forbidden: Admin access required." });
+    }
+    const evidencePath = path.join(__dirname, "evidence.json");
+    if (!fs.existsSync(evidencePath)) {
+        return res.status(404).json({ success: false, message: "Evidence file not found." });
+    }
+    res.download(evidencePath, "evidence.json");
+});
 
 // Health Check Route — no auth required
 app.get("/health", (req, res) => {

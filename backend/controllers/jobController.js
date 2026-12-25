@@ -1,6 +1,9 @@
+const mongoose = require("mongoose");
 const RawJob = require("../models/RawJob");
 const MatchedJob = require("../models/MatchedJob");
 const RejectedJob = require("../models/RejectedJob");
+const Company = require("../models/Company");
+const { getCompanyLogo } = require("../utils/companyBranding");
 
 const runSearch = require("../cron/jobSearchCron");
 const {
@@ -43,6 +46,14 @@ const getMatchedJobs = async (req, res) => {
     }
 };
 
+const attachLogo = (job) => {
+    const companyName = job.company?.name || "Unknown";
+    return {
+        ...job,
+        logoUrl: job.company?.logo || getCompanyLogo(companyName)
+    };
+};
+
 const getRejectedJobs = async (req, res) => {
     try {
         const jobs = await RejectedJob.find()
@@ -54,7 +65,81 @@ const getRejectedJobs = async (req, res) => {
         res.status(200).json({
             success: true,
             count: jobs.length,
-            jobs,
+            jobs: jobs.map(attachLogo),
+        });
+    } catch (error) {
+        sendError(res, error);
+    }
+};
+
+const getJobsByView = async (req, res) => {
+    try {
+        const view = String(req.params.view || "").toLowerCase();
+        let filter;
+        let sort;
+        let populateRaw = false;
+
+        if (view === "matched") {
+            filter = { status: "new", score: { $gte: 70 }, jobStatus: { $ne: "Closed" } };
+            sort = { score: -1 };
+        } else if (view === "saved") {
+            filter = { status: "saved" };
+            sort = { score: -1 };
+        } else if (view === "applied") {
+            filter = { status: "applied" };
+            sort = { appliedAt: -1 };
+        } else if (view === "rejected") {
+            filter = { status: "rejected" };
+            sort = { updatedAt: -1 };
+        } else if (view === "local") {
+            filter = { status: "new", provider: /^local/i };
+            sort = { score: -1 };
+        } else if (view === "closed") {
+            filter = {
+                $or: [
+                    { jobStatus: "Closed" },
+                    { isActive: false },
+                    { closedAt: { $exists: true, $ne: null } }
+                ]
+            };
+            sort = { closedAt: -1, updatedAt: -1 };
+            populateRaw = true;
+        } else {
+            return res.status(400).json({ success: false, message: "Unknown job view" });
+        }
+
+        if (req.query.company) {
+            const escaped = String(req.query.company).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const matches = await Company.find({ name: new RegExp(escaped, "i") }, "_id").lean();
+            filter.company = { $in: matches.map((c) => c._id) };
+        }
+
+        let query = MatchedJob.find(filter).populate("company", "name logo").sort(sort);
+        if (populateRaw) query = query.populate("rawJob", "scrapedAt postedAt");
+        const jobs = await query.lean();
+
+        res.status(200).json({
+            success: true,
+            count: jobs.length,
+            jobs: jobs.map(attachLogo),
+        });
+    } catch (error) {
+        sendError(res, error);
+    }
+};
+
+const getJobById = async (req, res) => {
+    try {
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(400).json({ success: false, message: "Invalid job ID" });
+        }
+        const job = await MatchedJob.findById(req.params.id).populate("company", "name logo").lean();
+        if (!job) {
+            return res.status(404).json({ success: false, message: "Job not found" });
+        }
+        res.status(200).json({
+            success: true,
+            job: attachLogo(job),
         });
     } catch (error) {
         sendError(res, error);
@@ -267,6 +352,8 @@ const exportJobsPdf = async (req, res) => {
 module.exports = {
     getRawJobs,
     getMatchedJobs,
+    getJobsByView,
+    getJobById,
     getGroupedJobs,
     getCompleteJobs,
     getReport,

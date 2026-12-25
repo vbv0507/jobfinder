@@ -118,8 +118,11 @@ router.get('/timeline', requireAdmin, async (req, res) => {
 // New Endpoints
 router.post('/pipeline/stop', requireAdmin, async (req, res) => {
     try {
+        if (!pipelineState.running) {
+            return res.status(400).json({ success: false, message: "Pipeline is not currently running." });
+        }
         const PipelineLock = require('../models/PipelineLock');
-        pipelineState.cancel = true;
+        pipelineState.cancel();
         await PipelineLock.updateOne({ lockId: "global_pipeline_lock" }, { $set: { status: "Idle", runner: "none" } });
         res.json({ success: true, message: "Pipeline cancellation requested." });
     } catch (e) {

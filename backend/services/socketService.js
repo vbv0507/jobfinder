@@ -254,6 +254,7 @@ const authenticateSocket = async (socket, next) => {
         if (!payload || !payload.sub) return next(new Error("Unauthorized"));
 
         const { syncUser } = require("./userService");
+        const { isSuperAdminUser } = require("../middleware/authMiddleware");
         const user = await syncUser(payload.sub);
         if (!user || !user.isActive) return next(new Error("Unauthorized"));
 
@@ -262,7 +263,8 @@ const authenticateSocket = async (socket, next) => {
             sessionId: payload.sid || payload.session_id || null,
             email: user.email,
             role: user.role,
-            viewAccess: 'granted',
+            isSuperAdmin: isSuperAdminUser(user),
+            viewAccess: user.viewAccess || 'granted',
             mongoUserId: user._id?.toString()
         };
         return next();
@@ -291,14 +293,31 @@ const auditSocketAction = async (socket, action, status) => {
     }
 };
 
-const socketIsAdmin = (socket) => !!socket.auth;
+const socketIsAdmin = (socket) => Boolean(socket.auth && (socket.auth.role === 'admin' || socket.auth.isSuperAdmin));
+
+const getAllowedOrigins = () => {
+    const origins = ["http://localhost:5173", "http://127.0.0.1:5173"];
+    const configured = process.env.FRONTEND_URL || "";
+    configured.split(",").forEach((entry) => {
+        const trimmed = entry.trim().replace(/\/+$/, "");
+        if (trimmed && !origins.includes(trimmed)) origins.push(trimmed);
+    });
+    return origins;
+};
 
 const init = (server) => {
     if (io) return io;
 
+    const allowedOrigins = getAllowedOrigins();
+
     io = new Server(server, {
         cors: {
-            origin: true,
+            origin: (origin, callback) => {
+                if (!origin) return callback(null, true);
+                const normalized = origin.replace(/\/+$/, "");
+                if (allowedOrigins.includes(normalized)) return callback(null, true);
+                return callback(new Error("Origin not allowed by CORS"));
+            },
             credentials: true
         },
         transports: ["websocket", "polling"],
@@ -331,8 +350,8 @@ const init = (server) => {
             const runSearch = require("../cron/jobSearchCron");
             const User = require("../models/User");
 
-            if (!socket.auth) {
-                socket.emit("pipeline:error", "Forbidden: Authentication required.");
+            if (!socketIsAdmin(socket)) {
+                socket.emit("pipeline:error", "Forbidden: Admin access required.");
                 return;
             }
 
@@ -342,7 +361,7 @@ const init = (server) => {
             }
 
             const email = (socket.auth.email || "").toLowerCase().trim();
-            const isSuperAdmin = email === 'vbvrai1407@gmail.com' || email.includes('vbvrai1407');
+            const isSuperAdmin = !!socket.auth.isSuperAdmin;
 
             const now = new Date();
             const istOffset = 5.5 * 60 * 60 * 1000;
@@ -382,8 +401,8 @@ const init = (server) => {
         });
 
         socket.on("pipeline:stop", async () => {
-            if (!socket.auth) {
-                socket.emit("pipeline:error", "Forbidden: Authentication required.");
+            if (!socketIsAdmin(socket)) {
+                socket.emit("pipeline:error", "Forbidden: Admin access required.");
                 return;
             }
 

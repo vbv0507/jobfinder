@@ -2,13 +2,13 @@ const { clerkMiddleware: createClerkMiddleware, getAuth } = require('@clerk/expr
 const crypto = require('crypto');
 const { syncUser } = require('../services/userService');
 
+const SUPER_ADMIN_EMAIL = 'vbvrai1407@gmail.com';
 const clerkMiddleware = createClerkMiddleware();
 
-// Shared logic to verify system tokens
 const isSystemRequest = (req) => {
     const systemToken = req.headers['x-system-token'];
     const systemSecret = process.env.SYSTEM_INTERNAL_SECRET;
-    
+
     if (systemToken && systemSecret) {
         if (systemToken.length === systemSecret.length && crypto.timingSafeEqual(Buffer.from(systemToken), Buffer.from(systemSecret))) {
             return true;
@@ -17,10 +17,9 @@ const isSystemRequest = (req) => {
     return false;
 };
 
-// requireAuth: Verifies Clerk JWT and syncs MongoDB user
 const requireAuth = async (req, res, next) => {
     if (isSystemRequest(req)) {
-        req.user = { role: 'admin', isSystem: true }; // System gets admin rights automatically
+        req.user = { role: 'admin', isSystem: true, isActive: true };
         return next();
     }
 
@@ -76,39 +75,45 @@ const isSuperAdminUser = (user) => {
     if (!user) return false;
     if (user.isSystem) return true;
     const email = (user.email || '').toLowerCase().trim();
-    return email === 'vbvrai1407@gmail.com' || email.includes('vbvrai1407');
+    return email === SUPER_ADMIN_EMAIL;
+};
+
+const isAdminUser = (user) => {
+    if (!user) return false;
+    if (user.isSystem) return true;
+    return Boolean(user.isActive && (user.role === 'admin' || isSuperAdminUser(user)));
 };
 
 const requireAdmin = async (req, res, next) => {
     await requireAuth(req, res, () => {
-        if (req.user && req.user.isActive) {
+        if (isAdminUser(req.user)) {
             return next();
         }
-        if (req.originalUrl.startsWith('/api')) {
-            return res.status(403).json({ success: false, message: 'Forbidden: Access required.' });
+        if (req.originalUrl.startsWith('/api') || req.originalUrl.startsWith('/admin/api')) {
+            return res.status(403).json({ success: false, message: 'Forbidden: Admin access required.' });
         }
-        return res.status(403).send('Forbidden: Access required.');
+        return res.status(403).send('Forbidden: Admin access required.');
     });
 };
 
 const requireSuperAdmin = async (req, res, next) => {
     await requireAuth(req, res, () => {
-        if (req.user && isSuperAdminUser(req.user)) {
+        if (req.user && (req.user.isSystem || (req.user.isActive && isSuperAdminUser(req.user)))) {
             return next();
         }
-        if (req.originalUrl.startsWith('/api')) {
-            return res.status(403).json({ success: false, message: 'Forbidden: Super-Admin access required (vbvrai1407).' });
+        if (req.originalUrl.startsWith('/api') || req.originalUrl.startsWith('/admin/api')) {
+            return res.status(403).json({ success: false, message: 'Forbidden: Super-Admin access required.' });
         }
-        return res.status(403).send('Forbidden: Super-Admin access required (vbvrai1407).');
+        return res.status(403).send('Forbidden: Super-Admin access required.');
     });
 };
 
 const requireViewer = async (req, res, next) => {
     await requireAuth(req, res, () => {
-        if (req.user && req.user.isActive) {
+        if (req.user && (req.user.isSystem || req.user.isActive)) {
             return next();
         }
-        if (req.originalUrl.startsWith('/api')) {
+        if (req.originalUrl.startsWith('/api') || req.originalUrl.startsWith('/admin/api')) {
             return res.status(403).json({ success: false, message: 'Forbidden' });
         }
         return res.status(403).send('Forbidden');
@@ -117,10 +122,10 @@ const requireViewer = async (req, res, next) => {
 
 const requireExtendedViewer = async (req, res, next) => {
     await requireAuth(req, res, () => {
-        if (req.user && req.user.isActive) {
+        if (req.user && (req.user.isSystem || req.user.isActive)) {
             return next();
         }
-        if (req.originalUrl.startsWith('/api')) {
+        if (req.originalUrl.startsWith('/api') || req.originalUrl.startsWith('/admin/api')) {
             return res.status(403).json({ success: false, message: 'Forbidden' });
         }
         return res.status(403).send('Forbidden');
@@ -134,5 +139,7 @@ module.exports = {
     requireSuperAdmin,
     requireViewer,
     requireExtendedViewer,
-    isSuperAdminUser
+    isSuperAdminUser,
+    isAdminUser,
+    SUPER_ADMIN_EMAIL
 };

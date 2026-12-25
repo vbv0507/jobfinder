@@ -1,6 +1,6 @@
 const express = require('express');
 const { requireAdmin, requireSuperAdmin, requireViewer } = require('../middleware/authMiddleware');
-const { getUsers, promoteUser, demoteUser, toggleUserStatus, grantViewAccess, revokeViewAccess } = require('../controllers/adminController');
+const { getUsers, getViewerStats, getSafeConfig, promoteUser, demoteUser, toggleUserStatus, grantViewAccess, revokeViewAccess } = require('../controllers/adminController');
 const { logAuditAction } = require('../services/auditService');
 const scraperDiagnostics = require('../controllers/scraperDiagnosticsController');
 
@@ -49,8 +49,10 @@ router.get('/scraper', (req, res) => {
     res.render('admin/scraper-diagnostics', { title: "Scraper Diagnostics" });
 });
 
-// User Management APIs (Super-Admin only: vbvrai1407)
+// User Management APIs (Super-Admin only: vbvrai1407@gmail.com)
 router.get('/api/users', requireSuperAdmin, getUsers);
+router.get('/api/viewer-stats', requireSuperAdmin, getViewerStats);
+router.get('/api/config', requireSuperAdmin, getSafeConfig);
 router.post('/api/users/:id/promote', requireSuperAdmin, promoteUser);
 router.post('/api/users/:id/demote', requireSuperAdmin, demoteUser);
 router.post('/api/users/:id/toggle', requireSuperAdmin, toggleUserStatus);

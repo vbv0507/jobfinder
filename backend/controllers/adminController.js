@@ -114,8 +114,65 @@ const revokeViewAccess = async (req, res) => {
     }
 };
 
+const getViewerStats = async (req, res) => {
+    try {
+        const viewers = await User.find({ role: 'viewer' }, 'fullName email viewAccess isActive').lean();
+        res.json({
+            success: true,
+            total: viewers.length,
+            requested: viewers.filter((v) => v.viewAccess === 'requested').length,
+            granted: viewers.filter((v) => v.viewAccess === 'granted')
+        });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+};
+
+const SAFE_CONFIG_KEYS = [
+    'NODE_ENV',
+    'PORT',
+    'BACKGROUND_JOBS_ENABLED',
+    'SEED_COMPANIES_ON_START',
+    'RUN_SEARCH_ON_START',
+    'MAX_JOBS_PER_COMPANY',
+    'MATCH_THRESHOLD',
+    'STRICT_LOCATION_MATCH',
+    'MIN_JOB_DESCRIPTION_CHARS',
+    'MIN_JOB_DESCRIPTION_WORDS',
+    'MAX_JOB_DESCRIPTION_CHARS',
+    'RENDERED_PAGE_TIMEOUT_MS',
+    'RENDERED_PAGE_SETTLE_MS',
+    'JOB_DESCRIPTION_FETCH_TIMEOUT_MS',
+    'JOB_DESCRIPTION_RENDER_TIMEOUT_MS',
+    'JOB_DESCRIPTION_RENDER_SETTLE_MS',
+    'JOB_DESCRIPTION_AFTER_RENDER_WAIT_MS',
+    'ENABLE_GEMINI',
+    'ENABLE_GROQ_FALLBACK',
+    'ENABLE_OPENROUTER_FALLBACK',
+    'ENABLE_LOCAL_MATCH_FALLBACK',
+    'GEMINI_MODEL',
+    'GROQ_MODEL',
+    'OPENROUTER_MODEL',
+    'CEREBRAS_MODEL',
+    'DEEPSEEK_MODEL',
+    'ZAI_MODEL',
+    'TELEGRAM_HEALTH_ENABLED',
+    'TELEGRAM_POLL_MESSAGE_LIMIT',
+    'FRONTEND_URL'
+];
+
+const getSafeConfig = (req, res) => {
+    const config = {};
+    for (const key of SAFE_CONFIG_KEYS) {
+        config[key] = process.env[key] ?? null;
+    }
+    res.json({ success: true, config });
+};
+
 module.exports = {
     getUsers,
+    getViewerStats,
+    getSafeConfig,
     promoteUser,
     demoteUser,
     toggleUserStatus,

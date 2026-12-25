@@ -3,13 +3,23 @@ const { clerkClient } = require('@clerk/express');
 const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
 
+const SUPER_ADMIN_EMAIL = 'vbvrai1407@gmail.com';
+
+function getPrimaryEmailInfo(clerkUser) {
+    const addresses = clerkUser.emailAddresses || [];
+    const primary = addresses.find((a) => a.id === clerkUser.primaryEmailAddressId) || addresses[0];
+    const email = (primary?.emailAddress || '').trim();
+    const verified = primary?.verification?.status === 'verified';
+    return { email, emailLower: email.toLowerCase(), verified };
+}
+
+function isVerifiedSuperAdminEmail(emailLower, verified) {
+    return Boolean(verified && emailLower === SUPER_ADMIN_EMAIL);
+}
+
 /**
  * Synchronizes the Clerk user to the MongoDB database.
- * If the user does not exist, they are created.
- * The first user created in the system gets the 'admin' role.
- * 
- * @param {string} clerkId - The Clerk User ID
- * @returns {Object} The MongoDB user object
+ * Only the exact verified super-admin email receives the 'admin' role on signup.
  */
 async function syncUser(clerkId) {
     let dbUser = await User.findOne({ clerkId });
@@ -34,22 +44,23 @@ async function syncUser(clerkId) {
         throw e;
     }
 
-    const email = clerkUser.emailAddresses[0]?.emailAddress;
+    const { email, emailLower, verified } = getPrimaryEmailInfo(clerkUser);
     const fullName = `${clerkUser.firstName || ''} ${clerkUser.lastName || ''}`.trim() || clerkUser.username || email;
     const imageUrl = clerkUser.imageUrl;
 
-    if (!dbUser && email) {
-        // Link existing email to new clerkId if they created a new Clerk account with same email
-        dbUser = await User.findOne({ email });
+    if (!dbUser && email && verified) {
+        // Only link an existing email to a new clerkId when Clerk has verified the email
+        dbUser = await User.findOne({ email: emailLower });
+        if (!dbUser) dbUser = await User.findOne({ email });
         if (dbUser) {
-            console.log(`[UserService] Linking existing email ${email} to new clerkId ${clerkId}`);
+            console.log(`[UserService] Linking verified email ${emailLower} to new clerkId ${clerkId}`);
             dbUser.clerkId = clerkId;
         }
     }
 
     if (dbUser) {
-        // Update returning user details (excluding role)
-        dbUser.email = email;
+        // Update returning user details without altering existing role
+        if (email) dbUser.email = verified ? emailLower : email;
         dbUser.fullName = fullName;
         dbUser.imageUrl = imageUrl;
         dbUser.lastLoginAt = now;
@@ -58,24 +69,22 @@ async function syncUser(clerkId) {
         return dbUser;
     }
 
-    // NEW USER: Atomic creation with first-admin logic
+    // New user: only the exact verified super-admin email gets admin
+    const isSuper = isVerifiedSuperAdminEmail(emailLower, verified);
+    const role = isSuper ? 'admin' : 'viewer';
     const session = await mongoose.startSession();
     try {
         let newUser;
         await session.withTransaction(async () => {
-            // Re-check inside transaction in case it was created concurrently
             let existing = await User.findOne({ clerkId }).session(session);
             if (existing) {
                 newUser = existing;
                 return;
             }
 
-            const isSuper = email && (email.toLowerCase().includes('vbvrai1407') || email.toLowerCase() === 'vbvrai1407@gmail.com');
-            const role = isSuper ? 'admin' : 'viewer';
-
             newUser = new User({
                 clerkId,
-                email,
+                email: verified ? emailLower : email,
                 fullName,
                 imageUrl,
                 role,
@@ -89,15 +98,12 @@ async function syncUser(clerkId) {
         await AuditLog.create({ action: 'User Login', user: dbUser.email, details: 'New user registered' }).catch(() => {});
     } catch (error) {
         console.warn('[UserService] Transaction failed, falling back to non-transactional creation:', error.message);
-        
-        // Fallback for standalone MongoDB instances without replica sets
+
         dbUser = await User.findOne({ clerkId });
         if (!dbUser) {
-            const isSuper = email && (email.toLowerCase().includes('vbvrai1407') || email.toLowerCase() === 'vbvrai1407@gmail.com');
-            const role = isSuper ? 'admin' : 'viewer';
             dbUser = new User({
                 clerkId,
-                email,
+                email: verified ? emailLower : email,
                 fullName,
                 imageUrl,
                 role,
@@ -108,19 +114,18 @@ async function syncUser(clerkId) {
             try {
                 await dbUser.save();
             } catch (err) {
-                // If unique constraint violated, it was created concurrently OR email already exists
                 if (err.code === 11000) {
                     dbUser = await User.findOne({ clerkId });
-                    if (!dbUser) {
-                        // Email collision?
-                        dbUser = await User.findOne({ email });
+                    if (!dbUser && verified) {
+                        dbUser = await User.findOne({ email: emailLower });
                         if (dbUser) {
-                            console.warn(`[UserService] Email collision for ${email}. Updating clerkId.`);
+                            console.warn(`[UserService] Email collision for ${emailLower}. Updating clerkId.`);
                             dbUser.clerkId = clerkId;
                             await dbUser.save();
-                        } else {
-                            throw new Error(`Unique constraint violation but user not found: ${err.message}`);
                         }
+                    }
+                    if (!dbUser) {
+                        throw new Error(`Unique constraint violation but user not found: ${err.message}`);
                     }
                 } else {
                     throw err;
