@@ -10,6 +10,14 @@ import JobDetailsPage from './pages/JobDetailsPage';
 import CompaniesPage from './pages/CompaniesPage';
 import ProfilePage from './pages/ProfilePage';
 import PipelinePage from './pages/PipelinePage';
+import TelegramChannelsPage from './pages/TelegramChannelsPage';
+import TelegramDashboardPage from './pages/TelegramDashboardPage';
+import AnalyticsPage from './pages/AnalyticsPage';
+import AiDashboardPage from './pages/AiDashboardPage';
+import AiExplainabilityPage from './pages/AiExplainabilityPage';
+import AtsDiscoveryPage from './pages/AtsDiscoveryPage';
+import LogsPage from './pages/LogsPage';
+import CacheDashboardPage from './pages/CacheDashboardPage';
 
 export default function App() {
   return (
@@ -36,6 +44,14 @@ export default function App() {
         <Route path="/seed-companies" element={<CompaniesPage seedOnly />} />
         <Route path="/profile" element={<ProtectedRoute requireAdmin><ProfilePage /></ProtectedRoute>} />
         <Route path="/pipeline" element={<ProtectedRoute requireAdmin><PipelinePage /></ProtectedRoute>} />
+        <Route path="/telegram" element={<TelegramChannelsPage />} />
+        <Route path="/telegram-dashboard" element={<TelegramDashboardPage />} />
+        <Route path="/analytics" element={<AnalyticsPage />} />
+        <Route path="/ai-dashboard" element={<AiDashboardPage />} />
+        <Route path="/ai-explainability" element={<AiExplainabilityPage />} />
+        <Route path="/discovery" element={<AtsDiscoveryPage />} />
+        <Route path="/logs" element={<ProtectedRoute requireAdmin><LogsPage /></ProtectedRoute>} />
+        <Route path="/cache" element={<ProtectedRoute requireAdmin><CacheDashboardPage /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
