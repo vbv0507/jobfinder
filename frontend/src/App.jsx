@@ -18,6 +18,12 @@ import AiExplainabilityPage from './pages/AiExplainabilityPage';
 import AtsDiscoveryPage from './pages/AtsDiscoveryPage';
 import LogsPage from './pages/LogsPage';
 import CacheDashboardPage from './pages/CacheDashboardPage';
+import AdminTimelinePage from './pages/AdminTimelinePage';
+import AdminAiPage from './pages/AdminAiPage';
+import AdminConfigPage from './pages/AdminConfigPage';
+import AdminUsersPage from './pages/AdminUsersPage';
+import AdminScraperPage from './pages/AdminScraperPage';
+import EvidencePage from './pages/EvidencePage';
 
 export default function App() {
   return (
@@ -52,6 +58,12 @@ export default function App() {
         <Route path="/discovery" element={<AtsDiscoveryPage />} />
         <Route path="/logs" element={<ProtectedRoute requireAdmin><LogsPage /></ProtectedRoute>} />
         <Route path="/cache" element={<ProtectedRoute requireAdmin><CacheDashboardPage /></ProtectedRoute>} />
+        <Route path="/evidence" element={<EvidencePage />} />
+        <Route path="/admin/timeline" element={<ProtectedRoute requireAdmin><AdminTimelinePage /></ProtectedRoute>} />
+        <Route path="/admin/ai" element={<ProtectedRoute requireAdmin><AdminAiPage /></ProtectedRoute>} />
+        <Route path="/admin/scraper" element={<ProtectedRoute requireAdmin><AdminScraperPage /></ProtectedRoute>} />
+        <Route path="/admin/users" element={<ProtectedRoute requireSuperAdmin><AdminUsersPage /></ProtectedRoute>} />
+        <Route path="/admin/config" element={<ProtectedRoute requireSuperAdmin><AdminConfigPage /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
