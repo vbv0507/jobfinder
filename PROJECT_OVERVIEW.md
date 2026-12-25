@@ -998,7 +998,7 @@ Addressed two core production issues:
 
 ### Repository Layout Split
 - Moved the Express API, Mongoose models, scrapers, cron, Telegram listener, Socket.IO service, scripts, `Dockerfile`, and `package.json` into `backend/` via `git mv`.
-- Added a standalone Vite + React + React Router + Tailwind CSS + Clerk React SPA in `frontend/` with its own `package.json`, `vite.config.js` (dev proxy for `/api`, `/admin/api`, `/socket.io`), and `vercel.json` (rewrites `/api/:path*` and `/admin/api/:path*` to `https://jobfinder-rp67.onrender.com`, SPA fallback to `/index.html`).
+- Added a standalone Vite + React + React Router + Tailwind CSS + Clerk React SPA in `frontend/` with its own `package.json`, `vite.config.js` (dev proxy for `/api`, `/admin/api`, `/socket.io`), and `vercel.json` (rewrites `/api/:path*` and `/admin/api/:path*` to `https://jobfinder-s716.onrender.com`, SPA fallback to `/index.html`).
 - Legacy EJS templates (`backend/views/`) and `backend/routes/frontendRoutes.js` are kept intact until the React app is reviewed and approved. `backend/routes/agentRoutes.js` (`/api/agent/*`) is unchanged for Spidy compatibility.
 - Updated `.github/workflows/*.yml` (`working-directory: backend`, `cache-dependency-path: backend/package-lock.json`), `render.yaml` (`rootDir: backend`), `docker-compose.yml`, `.env.example`, and `README.md`.
 

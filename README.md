@@ -71,8 +71,8 @@ Vite proxies `/api`, `/admin/api`, and `/socket.io` to `http://localhost:5000`. 
 - **Framework Preset**: Vite
 - **Build Command**: `npm run build`
 - **Output Directory**: `dist`
-- **Env Vars**: `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_BACKEND_URL=https://jobfinder-rp67.onrender.com`
-- `frontend/vercel.json` rewrites `/api/:path*` and `/admin/api/:path*` to `https://jobfinder-rp67.onrender.com` and falls back all other routes to `/index.html`. Socket.IO connects directly to `VITE_BACKEND_URL` (Vercel rewrites do not proxy WebSockets).
+- **Env Vars**: `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_BACKEND_URL=https://jobfinder-s716.onrender.com`
+- `frontend/vercel.json` rewrites `/api/:path*` and `/admin/api/:path*` to `https://jobfinder-s716.onrender.com` and falls back all other routes to `/index.html`. Socket.IO connects directly to `VITE_BACKEND_URL` (Vercel rewrites do not proxy WebSockets).
 
 ## Security & Admin Migration
 
