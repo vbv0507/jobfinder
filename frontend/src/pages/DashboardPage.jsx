@@ -279,7 +279,7 @@ export default function DashboardPage() {
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4">
           <MetricCard title="Status" value={scheduler?.status || 'Idle'} icon="fa-clock" color="text-primary" />
           <MetricCard title="Trigger Source" value={scheduler?.triggerSource || 'Scheduler'} icon="fa-bolt" color="text-warning" />
-          <MetricCard title="Next Scheduled Run" value={formatIST(scheduler?.nextScheduledRun)} icon="fa-calendar-plus" color="text-[#8b5cf6]" />
+          <MetricCard title="Next Scheduled Run" value={formatIST(scheduler?.nextScheduledRun)} icon="fa-calendar-plus" color="text-primary" />
           <MetricCard title="Last Scheduled Run" value={formatIST(scheduler?.lastScheduledRun)} icon="fa-calendar-check" color="text-success" />
           <MetricCard title="Last Successful" value={formatIST(scheduler?.lastSuccessfulRun)} icon="fa-check-circle" color="text-success" />
           <MetricCard title="Last Failed" value={formatIST(scheduler?.lastFailedRun)} icon="fa-times-circle" color="text-error" />
@@ -326,7 +326,7 @@ export default function DashboardPage() {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4 mb-6">
           <MetricCard title="Total Jobs Scraped" value={stats.totalScrapedLifetime !== undefined ? Number(stats.totalScrapedLifetime).toLocaleString() : '--'} icon="fa-globe" color="text-primary" />
           <MetricCard title="Matched to Profile" value={stats.totalMatchedToUser !== undefined ? Number(stats.totalMatchedToUser).toLocaleString() : '--'} icon="fa-user-check" color="text-success" />
-          <MetricCard title="SDE Fresher / 0 Exp" value={stats.totalSdeFresher !== undefined ? Number(stats.totalSdeFresher).toLocaleString() : '--'} icon="fa-graduation-cap" color="text-[#8b5cf6]" />
+          <MetricCard title="SDE Fresher / 0 Exp" value={stats.totalSdeFresher !== undefined ? Number(stats.totalSdeFresher).toLocaleString() : '--'} icon="fa-graduation-cap" color="text-primary" />
           <MetricCard title="SDE Experienced (2+y)" value={stats.totalSdeExp !== undefined ? Number(stats.totalSdeExp).toLocaleString() : '--'} icon="fa-user-tie" color="text-warning" />
           <MetricCard title="Non-SDE / Other Roles" value={stats.totalNonSde !== undefined ? Number(stats.totalNonSde).toLocaleString() : '--'} icon="fa-briefcase" color="text-textMuted" />
           <MetricCard title="Profile Match Rate" value={stats.userMatchRate == null ? 'N/A' : `${stats.userMatchRate}%`} icon="fa-percent" color="text-success" />
@@ -358,8 +358,8 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
           <MetricCard title="Today's ATS Matches" value={stats.atsMatchesToday || 0} icon="fa-file-lines" color="text-primary" />
           <MetricCard title="Today's Telegram Matches" value={stats.telegramMatchesToday || 0} icon="fa-paper-plane" color="text-primary" />
-          <MetricCard title="Verified by Gemini" value={stats.verifiedGemini || 0} icon="fa-brain" color="text-[#8b5cf6]" />
-          <MetricCard title="Verified by Groq" value={stats.verifiedGroq || 0} icon="fa-bolt" color="text-[#8b5cf6]" />
+          <MetricCard title="Verified by Gemini" value={stats.verifiedGemini || 0} icon="fa-brain" color="text-primary" />
+          <MetricCard title="Verified by Groq" value={stats.verifiedGroq || 0} icon="fa-bolt" color="text-primary" />
           <MetricCard title="Pending Local Verification" value={stats.pendingLocal || 0} icon="fa-clock" color="text-warning" />
           <MetricCard title="Daily Digest Sent" value={stats.dailyDigestSent ? `Yes (${formatIST(stats.dailyDigestSentTime)})` : 'No'} icon="fa-envelope-circle-check" color="text-success" />
           <MetricCard title="Next Digest Time" value="20:00:00 IST" icon="fa-calendar-alt" color="text-primary" />
@@ -372,7 +372,7 @@ export default function DashboardPage() {
           <MetricCard title="Companies Monitored" value={running ? `${pipeline.companyIndex || 0} / ${pipeline.totalCompanies || 0}` : pipeline.totalCompanies || metrics['Actually Scraped'] || 0} icon="fa-building" color="text-primary" />
           <MetricCard title="Active Jobs Scanned" value={running ? pipeline.jobsFound || 0 : metrics['Raw Jobs'] || 0} badge={`+${newJobsToday} New Today`} icon="fa-briefcase" color="text-success" />
           <MetricCard title="Matched Jobs" value={running ? pipeline.matchedJobs || 0 : metrics['Matched Jobs'] || 0} icon="fa-check-double" color="text-success" />
-          <MetricCard title="AI Evaluated" value={metrics['AI Evaluations'] || 0} icon="fa-microchip" color="text-[#8b5cf6]" />
+          <MetricCard title="AI Evaluated" value={metrics['AI Evaluations'] || 0} icon="fa-microchip" color="text-primary" />
           <MetricCard title="Healthy Companies" value={metrics['Successful Companies'] || 0} icon="fa-check-circle" color="text-success" />
           <MetricCard title="Failed Companies" value={metrics['Failed Companies'] || 0} icon="fa-times-circle" color="text-error" />
           <MetricCard title="Parser Errors" value={metrics['Parser Failures'] || 0} icon="fa-code" color="text-warning" />

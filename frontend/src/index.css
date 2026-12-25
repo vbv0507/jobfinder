@@ -2,29 +2,169 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+  --rn-canvas: #f7f8f7;
+  --rn-surface: #ffffff;
+  --rn-subtle: #f0f3f1;
+  --rn-hover: #e9eeeb;
+  --rn-border: #dfe5e1;
+  --rn-ink: #202a25;
+  --rn-muted: #6c7871;
+  --rn-accent: #25664d;
+  --rn-accent-hover: #194d39;
+  --rn-on-accent: #ffffff;
+  --rn-accent-soft: #e9f2ec;
+  --rn-success: #287451;
+  --rn-success-soft: #eaf5ee;
+  --rn-warning: #946518;
+  --rn-warning-soft: #fbf3e2;
+  --rn-error: #b14b4b;
+  --rn-error-soft: #fbefef;
+  --rn-info: #416b91;
+  --rn-info-soft: #edf3f8;
+  --rn-overlay: #202a2570;
+  --rn-shadow: 0 12px 40px #202a2512;
+  --rn-focus: 0 0 0 3px #25664d26;
+}
+
+html,
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--rn-canvas);
+  color: var(--rn-ink);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--rn-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 2px solid var(--rn-accent);
+  outline-offset: 2px;
+}
+
+input:not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  border-color: var(--rn-border);
+  background-color: var(--rn-surface);
+  color: var(--rn-ink);
+  border-radius: 6px;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--rn-accent);
+  box-shadow: var(--rn-focus);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--rn-accent);
+}
+
+.rn-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+  font-size: 20px;
+  color: var(--rn-ink);
+  text-decoration: none;
+}
+
+.rn-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--rn-accent);
+  color: var(--rn-on-accent);
+  font-size: 14px;
+}
+
+/* Soft light-theme overrides for legacy Tailwind accent utilities */
+[class*='bg-emerald-'],
+[class*='bg-green-'] {
+  background-color: var(--rn-success-soft) !important;
+}
+[class*='text-emerald-'],
+[class*='text-green-'] {
+  color: var(--rn-success) !important;
+}
+[class*='border-emerald-'],
+[class*='border-green-'] {
+  border-color: var(--rn-border) !important;
+}
+[class*='bg-indigo-'],
+[class*='bg-purple-'],
+[class*='bg-violet-'],
+[class*='bg-cyan-'] {
+  background-color: var(--rn-accent-soft) !important;
+}
+[class*='text-indigo-'],
+[class*='text-purple-'],
+[class*='text-violet-'],
+[class*='text-cyan-'] {
+  color: var(--rn-accent) !important;
+}
+[class*='border-indigo-'],
+[class*='border-purple-'],
+[class*='border-violet-'],
+[class*='border-cyan-'] {
+  border-color: var(--rn-border) !important;
+}
+[class*='bg-rose-'] {
+  background-color: var(--rn-error-soft) !important;
+}
+[class*='text-rose-'] {
+  color: var(--rn-error) !important;
+}
+[class*='border-rose-'] {
+  border-color: var(--rn-border) !important;
+}
+[class*='bg-blue-'],
+[class*='bg-sky-'] {
+  background-color: var(--rn-info-soft) !important;
+}
+[class*='text-blue-'],
+[class*='text-sky-'] {
+  color: var(--rn-info) !important;
+}
+
 @layer utilities {
   .custom-scrollbar::-webkit-scrollbar {
-    width: 4px;
-    height: 4px;
+    width: 6px;
+    height: 6px;
   }
   .custom-scrollbar::-webkit-scrollbar-track {
     background: transparent;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    @apply bg-border rounded-full;
+    background: var(--rn-border);
+    border-radius: 6px;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    @apply bg-textMuted;
+    background: var(--rn-muted);
   }
 
   .animate-fade-in-up {
-    animation: fadeInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: fadeInUp 0.25s ease-out forwards;
   }
 
   @keyframes fadeInUp {
     from {
       opacity: 0;
-      transform: translateY(10px);
+      transform: translateY(6px);
     }
     to {
       opacity: 1;
@@ -39,5 +179,14 @@
     100% {
       transform: translateX(100%);
     }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0s !important;
   }
 }

@@ -58,7 +58,7 @@ export default function AnalyticsPage() {
             </div>
             <div className="bg-background border border-border rounded-lg p-3.5">
               <p className="text-xs text-textMuted uppercase mb-1">SDE Fresher</p>
-              <p className="text-2xl font-bold text-[#8b5cf6]">{stats.totalSdeFresher !== undefined ? Number(stats.totalSdeFresher).toLocaleString() : '--'}</p>
+              <p className="text-2xl font-bold text-primary">{stats.totalSdeFresher !== undefined ? Number(stats.totalSdeFresher).toLocaleString() : '--'}</p>
             </div>
             <div className="bg-background border border-border rounded-lg p-3.5">
               <p className="text-xs text-textMuted uppercase mb-1">SDE Experienced</p>

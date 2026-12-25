@@ -1026,3 +1026,10 @@ Addressed two core production issues:
 - **Batch 5**: `/admin/timeline`, `/admin/ai`, `/admin/config`, `/admin/users`, `/admin/scraper`, `/evidence`.
 - `views/viewer/welcome.ejs` was intentionally not converted. All frontend API calls and file downloads attach the Clerk Bearer token via `frontend/src/lib/api.js`.
 
+### Merge with `origin/main` (`6bf7a65`)
+- Merged `origin/main` into `react-frontend`, bringing in:
+  - **`GET /api/profile/public-stats`** (`backend/routes/profileRoutes.js`): Public portfolio aggregate stats endpoint (`Cache-Control: public, max-age=300`, CORS restricted to `https://vbv.is-a.dev`, `http://localhost:8080`, and `*.lovable.app`, zero user/job details exposed).
+  - **Minimal Light Workspace Redesign (`c79a04f`)**: Kept `rolenova-theme.css` / `rolenova-theme.js` in `backend/public/` for legacy EJS and applied the light sage/forest palette (`#f7f8f7` canvas, `#ffffff` surface, `#25664d` forest accent, `#202a25` ink, `#dfe5e1` borders, redesigned `/login` page, Chart.js palette, light modals/log/pipeline/evidence panes) across the React app.
+- **Redis status**: `origin/main` still carried `ioredis`, `config/redis.js`, and `services/redis/*` only because `6bf7a65` merged `codex/refactor-maintainability` at `a4df0f5` (before commit `130b8a7` removed Redis in favor of in-memory evaluation caching + MongoDB `PipelineLock`). Kept the newer Redis-free implementation on `react-frontend`.
+
+

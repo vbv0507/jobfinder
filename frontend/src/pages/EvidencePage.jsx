@@ -72,13 +72,13 @@ export default function EvidencePage() {
           </div>
         </div>
 
-        <div className="lg:col-span-3 bg-[#0c0c0c] border border-border rounded-xl shadow-sm flex flex-col overflow-hidden">
-          <div className="px-4 py-2 bg-surface border-b border-border flex items-center justify-between text-xs text-textMuted">
+        <div className="lg:col-span-3 bg-surface border border-border rounded-lg flex flex-col overflow-hidden">
+          <div className="px-4 py-2.5 bg-surfaceHover border-b border-border flex items-center justify-between text-xs text-textMuted">
             <span className="font-mono">{current ? `${current.company || `artifact-${selected + 1}`}.json` : 'Select an artifact'}</span>
             <button type="button" onClick={copyContent} className="hover:text-textMain"><i className="fa-regular fa-copy" /></button>
           </div>
-          <div className="flex-1 overflow-auto p-4 custom-scrollbar">
-            <pre className="font-mono text-xs text-[#d4d4d8] whitespace-pre-wrap break-words">{jsonText}</pre>
+          <div className="flex-1 overflow-auto p-4 custom-scrollbar bg-surface">
+            <pre className="font-mono text-xs text-textMain whitespace-pre-wrap break-words">{jsonText}</pre>
           </div>
         </div>
       </div>

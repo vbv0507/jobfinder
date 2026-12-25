@@ -48,7 +48,7 @@ export default function ExportModal({ open, defaultScope = 'all', defaultFormat 
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
-      <div className="fixed inset-0 bg-black/80 backdrop-blur-md" onClick={onClose} />
+      <div className="fixed inset-0 bg-[#202a2570] backdrop-blur-[2px]" onClick={onClose} />
       <div className="flex min-h-screen items-center justify-center p-4">
         <div className="relative w-full max-w-2xl rounded-2xl bg-surface border border-border shadow-2xl overflow-hidden">
           <div className="flex items-center justify-between px-6 py-5 border-b border-border bg-gradient-to-r from-surface to-surfaceHover/50">

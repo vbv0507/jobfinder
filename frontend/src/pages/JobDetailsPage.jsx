@@ -101,7 +101,7 @@ export default function JobDetailsPage() {
             <div className="bg-background border border-border px-3 py-1.5 rounded-md"><i className="fa-solid fa-location-dot mr-2" />{job.location || 'Remote'}</div>
             <div className="bg-background border border-border px-3 py-1.5 rounded-md"><i className="fa-regular fa-clock mr-2" />{formatShortDate(job.postedAt || job.createdAt)}</div>
             <div className="bg-background border border-border px-3 py-1.5 rounded-md"><i className="fa-solid fa-briefcase mr-2" />{job.employmentType || 'Full-time'}</div>
-            <div className="bg-[#8b5cf6]/10 border border-[#8b5cf6]/20 text-[#8b5cf6] px-3 py-1.5 rounded-md font-medium"><i className="fa-solid fa-microchip mr-2" />Evaluated by {job.evaluatedBy || job.provider || 'AI'}</div>
+            <div className="bg-[#e9f2ec] border border-border text-primary px-3 py-1.5 rounded-md font-medium"><i className="fa-solid fa-microchip mr-2" />Evaluated by {job.evaluatedBy || job.provider || 'AI'}</div>
           </div>
 
           <div>

@@ -19,7 +19,7 @@ export default function AtsDiscoveryPage() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-surface border border-border rounded-xl p-5">
           <h3 className="text-sm font-medium text-textMuted mb-2">Discovery Success</h3>
-          <p className="text-3xl font-bold text-[#8b5cf6]">98.5%</p>
+          <p className="text-3xl font-bold text-primary">98.5%</p>
           <p className="text-xs text-textMuted mt-1">Across 100+ endpoints</p>
         </div>
         <div className="bg-surface border border-border rounded-xl p-5">

@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { SignIn } from '@clerk/clerk-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -10,14 +10,45 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-900 p-4">
-      <div className="max-w-md w-full flex flex-col items-center">
-        <div className="mb-8 flex items-center gap-3 text-indigo-500 font-bold text-3xl tracking-wide">
-          <i className="fas fa-layer-group" />
+    <div className="min-h-screen flex flex-col bg-background text-textMain">
+      <header className="h-[76px] sm:h-[90px] px-6 sm:px-10 border-b border-border bg-surface flex items-center">
+        <Link to="/" className="rn-brand">
+          <span className="rn-mark" aria-hidden="true">
+            <i className="fa-solid fa-briefcase" />
+          </span>
           RoleNova
+        </Link>
+      </header>
+
+      <main className="flex-1 flex items-start sm:items-center justify-center px-6 py-12 sm:py-16">
+        <div className="w-full max-w-[400px]">
+          <h1 className="text-[28px] sm:text-[32px] font-semibold leading-tight mb-2.5 text-textMain">
+            Your next role starts here.
+          </h1>
+          <p className="text-textMuted mb-8">Sign in to your RoleNova workspace.</p>
+          <SignIn
+            routing="path"
+            path="/login"
+            fallbackRedirectUrl="/"
+            appearance={{
+              variables: {
+                colorPrimary: '#25664d',
+                colorText: '#202a25',
+                borderRadius: '6px',
+                fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+              },
+              elements: {
+                cardBox: 'shadow-none border border-[#dfe5e1] rounded-lg',
+                card: 'shadow-none',
+              },
+            }}
+          />
         </div>
-        <SignIn routing="path" path="/login" fallbackRedirectUrl="/" />
-      </div>
+      </main>
+
+      <footer className="py-5 px-4 text-center text-xs text-textMuted">
+        RoleNova · Your job search workspace
+      </footer>
     </div>
   );
 }

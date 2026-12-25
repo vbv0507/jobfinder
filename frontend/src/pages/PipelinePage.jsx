@@ -134,26 +134,26 @@ export default function PipelinePage() {
 
       <div>
         <h3 className="text-lg font-semibold text-textMain mb-4">Execution Logs</h3>
-        <div className="bg-surface border border-border rounded-xl shadow-sm font-mono text-xs overflow-hidden">
-          <div className="flex flex-col h-[500px] overflow-y-auto bg-[#0d1117] text-[#c9d1d9] p-4 custom-scrollbar">
+        <div className="bg-surface border border-border rounded-lg font-mono text-xs overflow-hidden">
+          <div className="flex flex-col h-[500px] overflow-y-auto bg-surfaceHover/60 text-textMain p-4 custom-scrollbar">
             {logs.length === 0 ? (
               <p className="p-4 text-textMuted text-center text-sm">Waiting for execution to start...</p>
             ) : (
               logs.map((log, i) => {
                 const color =
                   log.level === 'INFO'
-                    ? '#58a6ff'
+                    ? '#416b91'
                     : log.level === 'SUCCESS'
-                      ? '#238636'
+                      ? '#287451'
                       : log.level === 'WARNING'
-                        ? '#d29922'
+                        ? '#946518'
                         : log.level === 'ERROR'
-                          ? '#f85149'
-                          : '#8b949e';
+                          ? '#b14b4b'
+                          : '#6c7871';
                 const ts = new Date(log.time || log.timestamp || Date.now()).toLocaleTimeString([], { hour12: false });
                 return (
                   <div key={i} style={{ color }} className="mb-1">
-                    <span className="text-[#8b949e]">[{ts}]</span> [{log.level || log.status || 'INFO'}] {log.message || log.stage || ''}
+                    <span className="text-textMuted">[{ts}]</span> [{log.level || log.status || 'INFO'}] {log.message || log.stage || ''}
                   </div>
                 );
               })

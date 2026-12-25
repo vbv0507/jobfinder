@@ -12,9 +12,9 @@ const ROUTE_TITLES = {
   '/discovery': 'ATS Discovery Engine',
   '/companies': 'Active Companies',
   '/seed-companies': 'Seed Companies',
-  '/jobs': 'Matched Jobs (AI Evaluated)',
-  '/closed-jobs': 'Expired & Closed Jobs',
-  '/expired': 'Expired & Closed Jobs',
+  '/jobs': 'Matched Jobs',
+  '/closed-jobs': 'Expired Jobs',
+  '/expired': 'Expired Jobs',
   '/local-jobs': 'Local Pending Jobs',
   '/saved': 'Saved Jobs',
   '/applied': 'Applied Jobs',
@@ -30,7 +30,7 @@ const ROUTE_TITLES = {
   '/evidence': 'Pipeline Debug Center',
   '/admin/timeline': 'Pipeline Timeline',
   '/admin/ai': 'AI Providers Dashboard',
-  '/admin/config': 'Configuration Dashboard',
+  '/admin/config': 'System Configuration',
   '/admin/users': 'User Management',
   '/admin/scraper': 'Scraper Diagnostics',
 };
@@ -46,7 +46,7 @@ export default function Layout() {
   const openLlmTesterModal = (providerId = null) => setLlmState({ open: true, providerId });
 
   return (
-    <div className="bg-background text-textMain font-sans antialiased h-screen flex overflow-hidden selection:bg-primary/30">
+    <div className="bg-background text-textMain font-sans antialiased h-screen flex overflow-hidden">
       <Sidebar
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
@@ -55,19 +55,20 @@ export default function Layout() {
       />
 
       <div className="flex-1 flex flex-col min-w-0 h-screen relative">
-        <header className="h-14 border-b border-border bg-background/80 backdrop-blur-md flex items-center justify-between px-4 lg:px-6 sticky top-0 z-30 shrink-0">
+        <header className="h-[64px] sm:h-[76px] border-b border-border bg-surface flex items-center justify-between px-4 sm:px-6 lg:px-8 shrink-0 z-30">
           <div className="flex items-center gap-3">
             <button
               type="button"
+              aria-label="Open navigation"
               onClick={() => setSidebarOpen((prev) => !prev)}
-              className="lg:hidden text-textMuted hover:text-textMain p-1.5 rounded-md hover:bg-surface"
+              className="lg:hidden text-textMuted hover:text-textMain p-2 rounded-md hover:bg-surfaceHover"
             >
-              <i className="fa-solid fa-bars text-lg" />
+              <i className="fa-solid fa-bars text-base" />
             </button>
-            <div className="hidden sm:flex items-center gap-2 text-sm font-medium">
+            <div className="hidden sm:flex items-center gap-2 text-sm">
               <span className="text-textMuted">RoleNova</span>
               <span className="text-textMuted">/</span>
-              <span className="text-textMain">{title}</span>
+              <span className="font-medium text-textMain">{title}</span>
             </div>
             <span className="sm:hidden text-sm font-semibold text-textMain">{title}</span>
           </div>
@@ -76,13 +77,13 @@ export default function Layout() {
             <button
               type="button"
               onClick={() => openExportModal('all', 'excel')}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-semibold"
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-[#e9f2ec] hover:bg-[#dcebe1] text-primary border border-border rounded-md text-xs font-medium"
             >
               <i className="fa-solid fa-file-export" />
               <span>Export</span>
             </button>
-            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-surface border border-border rounded-md text-xs text-textMuted">
-              <div className="w-2 h-2 rounded-full bg-success animate-pulse shadow-[0_0_8px_rgba(34,197,94,0.6)]" />
+            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-surfaceHover border border-border rounded-md text-xs text-textMuted">
+              <span className="w-2 h-2 rounded-full bg-success" />
               Engine Online
             </div>
             <UserButton afterSignOutUrl="/login" />
@@ -101,8 +102,8 @@ export default function Layout() {
           onClose={() => setLlmState({ open: false, providerId: null })}
         />
 
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-6 scroll-smooth custom-scrollbar">
-          <div className="max-w-7xl mx-auto space-y-6 animate-fade-in-up pb-12">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-background p-5 sm:p-6 lg:p-8 custom-scrollbar">
+          <div className="max-w-[1320px] mx-auto space-y-6 animate-fade-in-up pb-12">
             <Outlet context={{ openExportModal, openLlmTesterModal }} />
           </div>
         </main>
