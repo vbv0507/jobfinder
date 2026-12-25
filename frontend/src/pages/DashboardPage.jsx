@@ -88,6 +88,7 @@ export default function DashboardPage() {
   const [payload, setPayload] = useState({ metrics: {}, stats: {}, pipeline: {}, charts: {}, cache: null, scheduler: null, historicalSearchMetrics: null });
   const [viewerStats, setViewerStats] = useState(null);
   const [funnel, setFunnel] = useState({ company: 'Waiting...', data: null });
+  const [socketState, setSocketState] = useState('Connecting');
   const [statusMsg, setStatusMsg] = useState('');
 
   useEffect(() => {
@@ -118,7 +119,12 @@ export default function DashboardPage() {
       }));
     };
 
-    socket.on('connect', () => socket.emit('dashboard:refresh'));
+    socket.on('connect', () => {
+      setSocketState('Connected');
+      socket.emit('dashboard:refresh');
+    });
+    socket.on('disconnect', () => setSocketState('Disconnected'));
+    socket.on('connect_error', () => setSocketState('Reconnecting'));
     socket.on('dashboard:init', merge);
     socket.on('dashboard:update', merge);
     socket.on('pipeline:init', (pipeline) => merge({ pipeline }));
@@ -190,6 +196,7 @@ export default function DashboardPage() {
         <div className="space-y-1">
           <h1 className="text-3xl font-bold tracking-tight text-textMain">Welcome back, {user?.fullName || user?.email || 'User'}</h1>
           <p className="text-textMuted">Here&apos;s a detailed overview of the RoleNova ATS Pipeline and Engine health.</p>
+          <p className="text-xs text-textMuted">Live stream: <span className={socketState === 'Connected' ? 'text-success' : 'text-warning'}>{socketState}</span></p>
           {statusMsg && <p className="text-xs text-error">{statusMsg}</p>}
         </div>
         {isAdmin && (
@@ -239,6 +246,31 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
+          {viewerStats.granted?.length > 0 && (
+            <div className="bg-surface border border-border rounded-xl shadow-sm overflow-hidden">
+              <div className="px-5 py-3 border-b border-border bg-background/50">
+                <h3 className="text-xs font-semibold text-textMuted uppercase tracking-wider">Active Extended Viewers</h3>
+              </div>
+              <div className="divide-y divide-border">
+                {viewerStats.granted.map((viewer) => (
+                  <div key={viewer._id || viewer.email} className="px-5 py-3 flex items-center justify-between hover:bg-background/30">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-sm font-bold">
+                        {(viewer.fullName || viewer.email || 'U').charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-textMain">{viewer.fullName || viewer.email}</p>
+                        <p className="text-xs text-textMuted">{viewer.email}</p>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-success/10 text-success text-xs font-medium border border-success/20">
+                      <i className="fa-solid fa-check" /> Access Active
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

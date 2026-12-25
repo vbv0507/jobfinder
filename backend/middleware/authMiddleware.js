@@ -17,6 +17,9 @@ const isSystemRequest = (req) => {
     return false;
 };
 
+const isApiRequest = (req) =>
+    req.originalUrl.startsWith('/api') || req.originalUrl.startsWith('/admin/api');
+
 const requireAuth = async (req, res, next) => {
     if (isSystemRequest(req)) {
         req.user = { role: 'admin', isSystem: true, isActive: true };
@@ -25,7 +28,7 @@ const requireAuth = async (req, res, next) => {
 
     const auth = getAuth(req);
     if (!auth || !auth.userId) {
-        if (req.originalUrl.startsWith('/api')) {
+        if (isApiRequest(req)) {
             return res.status(401).json({ success: false, message: 'SESSION_EXPIRED' });
         }
         return res.redirect('/login');
@@ -34,7 +37,7 @@ const requireAuth = async (req, res, next) => {
     try {
         const user = await syncUser(auth.userId);
         if (!user.isActive) {
-            if (req.originalUrl.startsWith('/api')) {
+            if (isApiRequest(req)) {
                 return res.status(403).json({ success: false, message: 'Account deactivated' });
             }
             return res.status(403).send('Your account has been deactivated.');
@@ -62,7 +65,7 @@ const requireAuth = async (req, res, next) => {
         console.error('res.locals:', res.locals);
         console.error('------------------------------------');
 
-        if (req.originalUrl.startsWith('/api')) {
+        if (isApiRequest(req)) {
             return res.status(500).json({ success: false, message: 'Internal Server Error during auth', error: error.message });
         }
         return res.status(500).send(`Authentication failed: ${error.message}`);

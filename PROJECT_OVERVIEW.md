@@ -1003,10 +1003,10 @@ Addressed two core production issues:
 - Updated `.github/workflows/*.yml` (`working-directory: backend`, `cache-dependency-path: backend/package-lock.json`), `render.yaml` (`rootDir: backend`), `docker-compose.yml`, `.env.example`, and `README.md`.
 
 ### Security & Backend Fixes
-- **Strict admin enforcement (`backend/middleware/authMiddleware.js`, `backend/services/socketService.js`)**: `requireAdmin` now verifies `role === 'admin'`, exact super-admin email (`vbvrai1407@gmail.com`), or valid `x-system-token`. Socket.IO `pipeline:start` and `pipeline:stop` enforce the same check.
+- **Strict admin enforcement (`backend/middleware/authMiddleware.js`, `backend/services/socketService.js`)**: `requireAdmin` now verifies `role === 'admin'`, exact super-admin email (`vbvrai1407@gmail.com`), or valid `x-system-token`. `requireAuth` also returns JSON `401`/`403`/`500` (instead of redirecting to `/login`) for both `/api/*` and `/admin/api/*`. Socket.IO `pipeline:start` and `pipeline:stop` enforce the same admin check.
 - **Verified signup role guard (`backend/services/userService.js`)**: New signups default to `viewer`; only the exact Clerk-verified primary email `vbvrai1407@gmail.com` receives `admin`. Unverified emails no longer link to existing DB records.
 - **Extra-admin demotion script (`backend/scripts/demote_extra_admins.js`)**: Dry-run by default; pass `--apply` to demote any existing non-super-admin `admin` accounts to `viewer`.
-- **Socket.IO CORS (`backend/services/socketService.js`)**: Restricted to `FRONTEND_URL` (comma-separated) plus `http://localhost:5173` and `http://127.0.0.1:5173`.
+- **Socket.IO CORS (`backend/services/socketService.js`)**: Restricted to `FRONTEND_URL` (comma-separated) plus `http://localhost:5173` and `http://127.0.0.1:5173`. Client token refresh (`frontend/src/lib/socket.js`) keeps the auth callback dynamic with `skipCache` on retry after `Unauthorized`.
 - **Pipeline stop fix (`backend/routes/systemRoutes.js`)**: `POST /api/system/pipeline/stop` now calls `pipelineState.cancel()` instead of overwriting it with `true`.
 
 ### New & Fixed APIs

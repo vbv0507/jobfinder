@@ -8,11 +8,15 @@ function getSocketUrl() {
 }
 
 export function createAppSocket(getToken) {
+  let forceRefreshNext = false;
+
   const socket = io(getSocketUrl(), {
     autoConnect: false,
     auth: async (cb) => {
       try {
-        const token = getToken ? await getToken() : null;
+        const opts = forceRefreshNext ? { skipCache: true } : undefined;
+        forceRefreshNext = false;
+        const token = getToken ? await getToken(opts) : null;
         cb({ token });
       } catch {
         cb({ token: null });
@@ -27,17 +31,9 @@ export function createAppSocket(getToken) {
     timeout: 20000,
   });
 
-  socket.on('connect_error', async (error) => {
+  socket.on('connect_error', (error) => {
     if (error.message === 'Unauthorized' && getToken) {
-      try {
-        const refreshed = await getToken({ skipCache: true });
-        if (refreshed) {
-          socket.auth = { token: refreshed };
-          socket.connect();
-        }
-      } catch {
-        // leave disconnected until auth recovers
-      }
+      forceRefreshNext = true;
     }
   });
 

@@ -72,6 +72,10 @@ export default function TelegramDashboardPage() {
         pushFeed({ channel: d.channel, receivedAt: new Date(), messageId: d.messageId, text: `[Sync Job] ${d.jobs.length} job(s)`, jobsFound: d.jobs.length, matchedJobs: 0, processedJobs: d.jobs, _fromSync: true });
       }
     });
+    socket.on('logs:init', (logs) => {
+      const telegramLogs = (logs || []).filter((log) => String(log.message || '').toLowerCase().includes('telegram'));
+      telegramLogs.forEach((log) => pushFeed({ receivedAt: log.time, channel: 'Log', text: log.message }));
+    });
     socket.on('logs:new', (log) => {
       if (String(log.message || '').toLowerCase().includes('telegram')) {
         pushFeed({ receivedAt: log.time, channel: 'Log', text: log.message });
