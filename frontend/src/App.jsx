@@ -7,6 +7,9 @@ import JobsListPage from './pages/JobsListPage';
 import ClosedJobsPage from './pages/ClosedJobsPage';
 import RejectedJobsPage from './pages/RejectedJobsPage';
 import JobDetailsPage from './pages/JobDetailsPage';
+import CompaniesPage from './pages/CompaniesPage';
+import ProfilePage from './pages/ProfilePage';
+import PipelinePage from './pages/PipelinePage';
 
 export default function App() {
   return (
@@ -29,6 +32,10 @@ export default function App() {
         <Route path="/expired" element={<ClosedJobsPage />} />
         <Route path="/ai-rejected" element={<RejectedJobsPage />} />
         <Route path="/job/:id" element={<JobDetailsPage />} />
+        <Route path="/companies" element={<CompaniesPage />} />
+        <Route path="/seed-companies" element={<CompaniesPage seedOnly />} />
+        <Route path="/profile" element={<ProtectedRoute requireAdmin><ProfilePage /></ProtectedRoute>} />
+        <Route path="/pipeline" element={<ProtectedRoute requireAdmin><PipelinePage /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
