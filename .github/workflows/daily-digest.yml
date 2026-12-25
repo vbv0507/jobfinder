@@ -13,6 +13,9 @@ jobs:
   send-digest:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: backend
     env:
       NODE_ENV: production
       BACKGROUND_JOBS_ENABLED: "false"
@@ -48,5 +51,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run job:digest

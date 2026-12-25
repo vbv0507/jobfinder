@@ -991,3 +991,38 @@ Addressed two core production issues:
      - `approved` → provider badge turns green + score badge updates inline. Button turns green "✓ Approved".
      - `rejected` → button turns red "🚫 Rejected", row fades to 30% opacity after 800 ms.
      - `failed` / network error → button flashes warning for 3 s then resets to allow retry.
+
+---
+
+## React + Vercel / Render Split (`react-frontend` branch)
+
+### Repository Layout Split
+- Moved the Express API, Mongoose models, scrapers, cron, Telegram listener, Socket.IO service, scripts, `Dockerfile`, and `package.json` into `backend/` via `git mv`.
+- Added a standalone Vite + React + React Router + Tailwind CSS + Clerk React SPA in `frontend/` with its own `package.json`, `vite.config.js` (dev proxy for `/api`, `/admin/api`, `/socket.io`), and `vercel.json` (rewrites `/api/:path*` and `/admin/api/:path*` to `https://jobfinder-rp67.onrender.com`, SPA fallback to `/index.html`).
+- Legacy EJS templates (`backend/views/`) and `backend/routes/frontendRoutes.js` are kept intact until the React app is reviewed and approved. `backend/routes/agentRoutes.js` (`/api/agent/*`) is unchanged for Spidy compatibility.
+- Updated `.github/workflows/*.yml` (`working-directory: backend`, `cache-dependency-path: backend/package-lock.json`), `render.yaml` (`rootDir: backend`), `docker-compose.yml`, `.env.example`, and `README.md`.
+
+### Security & Backend Fixes
+- **Strict admin enforcement (`backend/middleware/authMiddleware.js`, `backend/services/socketService.js`)**: `requireAdmin` now verifies `role === 'admin'`, exact super-admin email (`vbvrai1407@gmail.com`), or valid `x-system-token`. Socket.IO `pipeline:start` and `pipeline:stop` enforce the same check.
+- **Verified signup role guard (`backend/services/userService.js`)**: New signups default to `viewer`; only the exact Clerk-verified primary email `vbvrai1407@gmail.com` receives `admin`. Unverified emails no longer link to existing DB records.
+- **Extra-admin demotion script (`backend/scripts/demote_extra_admins.js`)**: Dry-run by default; pass `--apply` to demote any existing non-super-admin `admin` accounts to `viewer`.
+- **Socket.IO CORS (`backend/services/socketService.js`)**: Restricted to `FRONTEND_URL` (comma-separated) plus `http://localhost:5173` and `http://127.0.0.1:5173`.
+- **Pipeline stop fix (`backend/routes/systemRoutes.js`)**: `POST /api/system/pipeline/stop` now calls `pipelineState.cancel()` instead of overwriting it with `true`.
+
+### New & Fixed APIs
+- `GET /api/auth/me` (`requireAuth`) — current user profile with `isAdmin` / `isSuperAdmin` flags.
+- `GET /admin/api/viewer-stats` (`requireSuperAdmin`) — viewer summary counts for the Dashboard.
+- `GET /admin/api/config` (`requireSuperAdmin`) — read-only allow-list of non-secret runtime settings.
+- `GET /api/jobs/view/:view` (`requireExtendedViewer`) — filtered job views (`matched`, `saved`, `applied`, `rejected`, `local`, `closed`) with optional `?company=` filter and `logoUrl`.
+- `GET /api/jobs/:id` (`requireExtendedViewer`) — single job details with `logoUrl` (mounted after static routes).
+- `GET /api/evidence` (`requireExtendedViewer`) & `GET /api/evidence/download/json` (`requireAdmin`) — reads `backend/evidence.json` if present (ZIP download dropped to avoid adding `archiver`).
+- Fixed dead frontend calls: AI Explainability now uses `GET /api/jobs/matched`; Scraper Diagnostics test modal now uses `POST /api/companies/:id/scrape`.
+
+### Converted React Pages (All Batches 1–5)
+- **Batch 1**: Shared layout (`Layout`, `Sidebar`, `ExportModal`, `LlmTesterModal`, `ProtectedRoute`), `/login`, `/` (Dashboard).
+- **Batch 2**: `/jobs`, `/saved`, `/applied`, `/rejected`, `/local-jobs`, `/closed-jobs`, `/expired`, `/ai-rejected`, `/job/:id`.
+- **Batch 3**: `/companies`, `/seed-companies`, `/profile`, `/pipeline`.
+- **Batch 4**: `/telegram`, `/telegram-dashboard`, `/analytics`, `/ai-dashboard`, `/ai-explainability`, `/discovery`, `/logs`, `/cache`.
+- **Batch 5**: `/admin/timeline`, `/admin/ai`, `/admin/config`, `/admin/users`, `/admin/scraper`, `/evidence`.
+- `views/viewer/welcome.ejs` was intentionally not converted. All frontend API calls and file downloads attach the Clerk Bearer token via `frontend/src/lib/api.js`.
+

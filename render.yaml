@@ -2,6 +2,7 @@ services:
   - type: web
     name: rolenova
     runtime: docker
+    rootDir: backend
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     envVars:
@@ -13,7 +14,10 @@ services:
         value: "false"
       - key: SEED_COMPANIES_ON_START
         value: "false"
-      # Set the rest in Render dashboard (Secrets):
+      # Set these in the Render dashboard (Secrets / Environment):
       # MONGO_URI, CLERK_SECRET_KEY, CLERK_PUBLISHABLE_KEY,
-      # GEMINI_API_KEY, EMAIL_USER, EMAIL_PASS, TELEGRAM_API_ID,
-      # TELEGRAM_API_HASH, TELEGRAM_STRING_SESSION, etc.
+      # SYSTEM_INTERNAL_SECRET, AGENT_SECRET, FRONTEND_URL,
+      # GEMINI_API_KEY, GROQ_API_KEYS, OPENROUTER_API_KEY,
+      # CEREBRAS_API_KEY, DEEPSEEK_API_KEY, ZAI_API_KEY,
+      # LITELLM_BASE_URL, LITELLM_MASTER_KEY, EMAIL_USER, EMAIL_PASS, EMAIL_TO
+      # Do NOT set TELEGRAM_* on Render when GitHub Actions owns Telegram polling.
