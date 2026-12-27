@@ -3,7 +3,6 @@ const RawJob = require("../models/RawJob");
 const Company = require("../models/Company");
 const pipelineState = require("./pipelineState");
 const SearchLog = require("../models/SearchLog");
-const { getLifetimeStats } = require("./jobStatsService");
 const { getActiveSearchLogSnapshot } = require("./searchLogMetrics");
 
 let cachedAnalyticsData = null;
@@ -38,7 +37,6 @@ const getAnalyticsData = async (force = false) => {
         };
         const startOfDay = getISTStartOfDay();
         
-        const rawJobsToday = await RawJob.countDocuments({ scrapedAt: { $gte: startOfDay } });
         const newJobsToday = await RawJob.countDocuments({ createdAt: { $gte: startOfDay } });
         const pendingRawQueue = await RawJob.countDocuments({ aiEvaluated: { $ne: true } });
         const rawJobsCount = pendingRawQueue;
@@ -135,12 +133,12 @@ const getAnalyticsData = async (force = false) => {
         const sevenDaysAgo = getISTStartOfDay();
         sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
 
-        const [rawDaily, matchedDaily, searchLogDaily] = await Promise.all([
+        const [rawDaily, matchedDaily] = await Promise.all([
             RawJob.aggregate([
-                { $match: { scrapedAt: { $gte: sevenDaysAgo } } },
+                { $match: { createdAt: { $gte: sevenDaysAgo } } },
                 {
                     $group: {
-                        _id: { $dateToString: { format: "%Y-%m-%d", date: "$scrapedAt", timezone: "+05:30" } },
+                        _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "+05:30" } },
                         jobsFound: { $sum: 1 }
                     }
                 },
@@ -156,22 +154,10 @@ const getAnalyticsData = async (force = false) => {
                 },
                 { $sort: { _id: 1 } }
             ]),
-            SearchLog.aggregate([
-                { $match: { createdAt: { $gte: sevenDaysAgo }, status: { $in: ["Success", "Partial Success"] } } },
-                {
-                    $group: {
-                        _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "+05:30" } },
-                        jobsFound: { $max: { $ifNull: ["$jobsScraped", "$jobsFound"] } },
-                        jobsMatched: { $max: { $ifNull: ["$jobsMatched", 0] } }
-                    }
-                },
-                { $sort: { _id: 1 } }
-            ])
         ]);
 
         const rawMap = new Map(rawDaily.map(d => [d._id, d.jobsFound]));
         const matchMap = new Map(matchedDaily.map(d => [d._id, d.jobsMatched]));
-        const logMap = new Map(searchLogDaily.map(d => [d._id, d.jobsFound]));
 
         const dailyTrend = [];
         for (let i = 6; i >= 0; i--) {
@@ -181,13 +167,11 @@ const getAnalyticsData = async (force = false) => {
             const dateStr = istDate.toISOString().split('T')[0];
             
             const rawCount = rawMap.get(dateStr) || 0;
-            const logCount = logMap.get(dateStr) || 0;
-            const foundCount = Math.max(rawCount, logCount);
             const matchedCount = matchMap.get(dateStr) || 0;
 
             dailyTrend.push({
                 _id: dateStr,
-                jobsFound: foundCount,
+                jobsFound: rawCount,
                 jobsMatched: matchedCount
             });
         }
@@ -266,25 +250,11 @@ const getAnalyticsData = async (force = false) => {
         const dailyDigestSentTime = lastSentJob ? lastSentJob.emailSentAt : null;
         // -------------------------------------------
 
-        const lifetimeStats = await getLifetimeStats();
-
-        const sdeMarketDistribution = [
-            { _id: "SDE Fresher", count: lifetimeStats.totalSdeFresher },
-            { _id: "SDE · Other or unknown experience", count: lifetimeStats.totalSdeExp },
-            { _id: "Non-SDE / Other", count: lifetimeStats.totalNonSde }
-        ];
-
-        const userMatchDistribution = [
-            { _id: "SDE Fresher", count: lifetimeStats.userMatchedSdeFresher },
-            { _id: "SDE · Other or unknown experience", count: lifetimeStats.userMatchedSdeExp },
-            { _id: "Non-SDE / Other", count: lifetimeStats.userMatchedNonSde }
-        ];
-
         const analyticsResult = {
             stats: {
                 companiesMonitored,
                 rawJobsCount,
-                rawJobsToday,
+                rawJobsToday: newJobsToday,
                 newJobsToday,
                 aiEvaluatedCount,
                 matchedJobsCount,
@@ -314,28 +284,8 @@ const getAnalyticsData = async (force = false) => {
                 dailyDigestSent,
                 dailyDigestSentTime,
 
-                // Lifetime & SDE Market Stats
-                totalRawInDatabase: totalRawArchive,
-                scanHistory: lifetimeStats.scanHistory,
-                totalProcessed: lifetimeStats.totalProcessed,
-                totalRejected: lifetimeStats.totalRejected,
-                archivedMatchedCount: lifetimeStats.archivedMatchedCount,
-                totalScrapedLifetime: lifetimeStats.totalScrapedLifetime,
-                cumulativeScrapedRuns: lifetimeStats.cumulativeScrapedRuns,
-                totalMatchedToUser: lifetimeStats.totalMatchedToUser,
-                totalSdeFresher: lifetimeStats.totalSdeFresher,
-                totalSdeExp: lifetimeStats.totalSdeExp,
-                totalNonSde: lifetimeStats.totalNonSde,
-                userMatchedSdeFresher: lifetimeStats.userMatchedSdeFresher,
-                userMatchedSdeExp: lifetimeStats.userMatchedSdeExp,
-                userMatchedNonSde: lifetimeStats.userMatchedNonSde,
-                lifetimeHistoryComplete: lifetimeStats.lifetimeHistoryComplete,
-                lifetimeSnapshotAt: lifetimeStats.lifetimeSnapshotAt,
-                sdeMarketShare: lifetimeStats.sdeMarketShare,
-                fresherPercentageOfSde: lifetimeStats.fresherPercentageOfSde,
-                userMatchRate: lifetimeStats.userMatchRate
+                totalRawInDatabase: totalRawArchive
             },
-            lifetime: lifetimeStats,
             systemMetrics,
             historicalSearchMetrics,
             metrics: {
@@ -364,9 +314,7 @@ const getAnalyticsData = async (force = false) => {
                 statusDistribution,
                 evaluationDistribution,
                 domainDistribution,
-                dailyTrend,
-                sdeMarketDistribution,
-                userMatchDistribution
+                dailyTrend
             },
             aiMetrics
         };

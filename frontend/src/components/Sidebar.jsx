@@ -147,10 +147,7 @@ export default function Sidebar({ open, onClose, onOpenExport, onOpenLlmTester }
                   <NavItem to="/admin/ai" icon="fa-solid fa-brain" label="AI Providers" onNavigate={closeMobile} />
                   <NavItem to="/admin/scraper" icon="fa-solid fa-stethoscope" label="Scraper Diagnostics" onNavigate={closeMobile} />
                   {isSuperAdmin && (
-                    <>
-                      <NavItem to="/admin/users" icon="fa-solid fa-users" label="User Management" onNavigate={closeMobile} />
-                      <NavItem to="/admin/config" icon="fa-solid fa-gear" label="System Config" onNavigate={closeMobile} />
-                    </>
+                    <NavItem to="/admin/users" icon="fa-solid fa-users" label="User Management" onNavigate={closeMobile} />
                   )}
                 </div>
               </div>

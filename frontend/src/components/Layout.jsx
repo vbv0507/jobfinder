@@ -30,7 +30,6 @@ const ROUTE_TITLES = {
   '/evidence': 'Pipeline Debug Center',
   '/admin/timeline': 'Pipeline Timeline',
   '/admin/ai': 'AI Providers Dashboard',
-  '/admin/config': 'System Configuration',
   '/admin/users': 'User Management',
   '/admin/scraper': 'Scraper Diagnostics',
 };

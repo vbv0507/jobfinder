@@ -4,6 +4,8 @@ const { withLogContext } = require("../utils/logger");
 const os = require("os");
 const crypto = require("crypto");
 
+const RawJob = require("../models/RawJob");
+const { postingKey } = require("../utils/postingKey");
 const Company = require("../models/Company");
 const CandidateProfile = require("../models/CandidateProfile");
 const TelegramChannel = require("../models/TelegramChannel");
@@ -12,6 +14,7 @@ const TelegramListenerLock = require("../models/TelegramListenerLock");
 const { extractUrls, getUrlStrategy } = require("../utils/urlStrategy");
 const {
     saveRawJob,
+    savePreFilteredRejection,
     saveMatchedJob
 } = require("../services/pipeline/storageService");
 const aiEvaluationService = require("../services/pipeline/aiEvaluationService");
@@ -332,6 +335,10 @@ const processJobUrl = async (url, telegramCompany, profile, structuredData, sour
 
         logWithTime(`Processing URL [${strategy}] from ${sourceChannel}: ${url}`);
 
+        const key = postingKey(telegramCompany._id, { applyLink: url });
+        if (await RawJob.exists({ postingKey: key, aiEvaluated: true })) {
+            return { parsed: true, matched: false };
+        }
         let job = null;
 
         if (strategy === "generic-html") {
@@ -417,9 +424,9 @@ const processJobUrl = async (url, telegramCompany, profile, structuredData, sour
         parsed = true;
         logWithTime(`[INFO] Job Parsed Successfully: ${job.title}`);
 
-        if (rawJob.aiMatched) {
-            console.log("  │  ℹ️  Already AI-matched — skipping re-evaluation");
-            logWithTime(`[INFO] Already matched: ${job.title}`);
+        if (rawJob.aiMatched || rawJob.aiEvaluated) {
+            console.log("  │  ℹ️  Already evaluated — skipping re-evaluation");
+            logWithTime(`[INFO] Already evaluated: ${job.title}`);
             return { parsed, matched };
         }
 
@@ -444,6 +451,7 @@ const processJobUrl = async (url, telegramCompany, profile, structuredData, sour
         }
 
         if (result.skipped) {
+            if (!result.retryLater) await savePreFilteredRejection(rawJob, telegramCompany, job, result.reason);
             console.log(`  │  ⚠️  SKIPPED: ${result.reason}`);
             logWithTime(`[WARNING] Skipped Gemini for ${job.title}: ${result.reason}`);
             return { parsed, matched };

@@ -93,85 +93,9 @@ function updateConnectionStatus(text) {
     if (el) el.innerText = text;
 }
 
-function humanizeMetricName(name) {
-    return name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/Ms$/, ' ms');
-}
-
-function appendHistoricalMetric(container, label, value) {
-    if (typeof value !== 'number' || !Number.isFinite(value)) return;
-
-    const card = document.createElement('div');
-    card.className = 'bg-background border border-border rounded-lg p-3';
-    const title = document.createElement('p');
-    title.className = 'text-xs text-textMuted capitalize';
-    title.textContent = label;
-    const number = document.createElement('p');
-    number.className = 'text-lg font-semibold text-textMain mt-1';
-    number.textContent = value.toLocaleString('en-US', { maximumFractionDigits: 2 });
-    card.append(title, number);
-    container.append(card);
-}
-
-function renderHistoricalSearchMetrics(snapshot) {
-    const section = document.getElementById('historical-scraper-summary');
-    if (!section) return;
-
-    if (!snapshot) {
-        section.classList.add('hidden');
-        return;
-    }
-
-    section.classList.remove('hidden');
-    const date = document.getElementById('historical-scraper-snapshot-date');
-    if (date) {
-        date.textContent = snapshot.snapshotAt
-            ? `Snapshot: ${new Date(snapshot.snapshotAt).toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })} IST`
-            : 'Historical snapshot';
-    }
-
-    const overview = document.getElementById('historical-scraper-key-metrics');
-    const details = document.getElementById('historical-scraper-all-metrics');
-    if (!overview || !details) return;
-    overview.replaceChildren();
-    details.replaceChildren();
-
-    const statuses = snapshot.statusCounts || {};
-    const totals = snapshot.totals || {};
-    const archivedJobs = snapshot.archivedJobMetrics || {};
-    [
-        ['Run records', snapshot.sourceLogCount],
-        ['Successful runs', statuses.successRuns],
-        ['Partial-success runs', statuses.partialSuccessRuns],
-        ['Failed runs', statuses.failedRuns],
-        ['Jobs scraped', totals.jobsScraped],
-        ['AI evaluations', totals.aiEvaluations],
-        ['Jobs matched', totals.jobsMatched],
-        ['Archived AI rejections', archivedJobs.aiRejectedCount]
-    ].forEach(([label, value]) => appendHistoricalMetric(overview, label, value));
-
-    const groups = [
-        ['Run statuses', statuses],
-        ['Totals', totals],
-        ['Averages', snapshot.averages || {}],
-        ['Average sample counts', snapshot.averageCounts || {}],
-        ['Archived job totals', archivedJobs],
-        ['Last archived run', snapshot.latestRunMetrics || {}]
-    ];
-    for (const [group, metrics] of groups) {
-        for (const [name, value] of Object.entries(metrics)) {
-            appendHistoricalMetric(details, `${group}: ${humanizeMetricName(name)}`, value);
-        }
-    }
-    for (const [reason, count] of Object.entries(snapshot.validationDropsByReason || {})) {
-        appendHistoricalMetric(details, `Validation drops: ${reason}`, count);
-    }
-}
-
 function updateDOM(data) {
     if (data.metrics) currentMetrics = data.metrics;
-    if (Object.prototype.hasOwnProperty.call(data, 'historicalSearchMetrics')) {
-        renderHistoricalSearchMetrics(data.historicalSearchMetrics);
-    }
+
 
     const pipeline = data.pipeline || {};
     const metrics = currentMetrics;
@@ -198,9 +122,6 @@ function updateDOM(data) {
 
         // Live Pipeline Stats
         'metric-companies': pipeline.running ? `${pipeline.companyIndex} / ${pipeline.totalCompanies}` : (pipeline.totalCompanies || metrics["Actually Scraped"]),
-        'metric-jobs': pipeline.running ? pipeline.jobsFound : (metrics["Raw Jobs"] || 0),
-        'metric-matched': pipeline.running ? pipeline.matchedJobs : (metrics["Matched Jobs"] || 0),
-        'metric-ai-eval': metrics["AI Evaluations"] || 0,
 
         'metric-healthy': metrics["Successful Companies"] || 0,
         'metric-failed': metrics["Failed Companies"] || 0,
@@ -246,25 +167,9 @@ function updateDOM(data) {
         statsMap['metric-digest-sent'] = data.stats.dailyDigestSent ? `Yes (${formatTime(data.stats.dailyDigestSentTime)})` : "No";
         statsMap['metric-next-digest'] = "20:00:00 IST"; // Static as per schedule
 
-        // Lifetime Scraped & SDE Stats
-        if (data.stats.totalScrapedLifetime !== undefined) {
-            statsMap['metric-lifetime-scraped'] = Number(data.stats.totalScrapedLifetime).toLocaleString();
-            statsMap['metric-lifetime-matched'] = Number(data.stats.totalMatchedToUser).toLocaleString();
-            statsMap['metric-lifetime-sde-fresher'] = Number(data.stats.totalSdeFresher).toLocaleString();
-            statsMap['metric-lifetime-sde-exp'] = Number(data.stats.totalSdeExp).toLocaleString();
-            statsMap['metric-lifetime-non-sde'] = Number(data.stats.totalNonSde).toLocaleString();
-            statsMap['metric-lifetime-match-rate'] = data.stats.userMatchRate == null ? 'N/A' : data.stats.userMatchRate + '%';
-        }
-        const lifetimeScope = document.getElementById('lifetime-metric-scope');
-        if (lifetimeScope) {
-            lifetimeScope.textContent = data.stats.lifetimeHistoryComplete
-                ? `Includes the verified historical job snapshot${data.stats.lifetimeSnapshotAt ? ` from ${formatTime(data.stats.lifetimeSnapshotAt)}` : ''}. Scrape totals count run events; repeats may be included.`
-                : 'Historical job totals are incomplete until the verified baseline is available. Scrape totals count run events; repeats may be included.';
-        }
-        const matchedCount = document.getElementById('chart-user-matched-count');
-        if (matchedCount && data.stats.totalMatchedToUser !== undefined) {
-            matchedCount.textContent = `${Number(data.stats.totalMatchedToUser).toLocaleString()} Matched Jobs`;
-        }
+        statsMap["metric-jobs"] = data.stats.totalRawInDatabase;
+        statsMap["metric-matched"] = data.stats.matchedJobsCount;
+        statsMap["metric-ai-eval"] = data.stats.aiEvaluatedCount;
     }
 
     for (const [id, val] of Object.entries(statsMap)) {
@@ -274,9 +179,7 @@ function updateDOM(data) {
         }
     }
 
-    const newJobsCount = pipeline.running 
-        ? (pipeline.newJobs !== undefined ? pipeline.newJobs : (metrics["New Jobs Today"] || 0))
-        : (data.stats?.newJobsToday !== undefined ? data.stats.newJobsToday : (metrics["New Jobs Today"] || 0));
+    const newJobsCount = data.stats?.newJobsToday ?? metrics["New Jobs Today"] ?? 0;
 
     const newJobsBadge = document.getElementById('metric-new-jobs');
     if (newJobsBadge) {
@@ -341,7 +244,7 @@ function initCharts() {
             data: {
                 labels: [],
                 datasets: [{
-                    label: 'Jobs Found',
+                    label: 'New distinct jobs',
                     data: [],
                     borderColor: '#3b82f6',
                     backgroundColor: 'rgba(59, 130, 246, 0.1)',
@@ -394,57 +297,6 @@ function initCharts() {
         });
     }
 
-    const ctxSde = document.getElementById('chart-sde-market');
-    if (ctxSde && window.Chart) {
-        charts.sdeMarket = new Chart(ctxSde, {
-            type: 'doughnut',
-            data: {
-                labels: ['SDE Fresher', 'SDE Experienced', 'Non-SDE / Other'],
-                datasets: [{
-                    data: [0, 0, 0],
-                    backgroundColor: ['#8b5cf6', '#f59e0b', '#64748b'],
-                    borderWidth: 2,
-                    borderColor: 'rgba(30, 41, 59, 0.8)'
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: { color: '#94a3b8', boxWidth: 12, padding: 12 }
-                    }
-                }
-            }
-        });
-    }
-
-    const ctxUserMatch = document.getElementById('chart-user-matched-distribution');
-    if (ctxUserMatch && window.Chart) {
-        charts.userMatched = new Chart(ctxUserMatch, {
-            type: 'doughnut',
-            data: {
-                labels: ['SDE Fresher', 'SDE Experienced', 'Other Tech'],
-                datasets: [{
-                    data: [0, 0, 0],
-                    backgroundColor: ['#22c55e', '#3b82f6', '#06b6d4'],
-                    borderWidth: 2,
-                    borderColor: 'rgba(30, 41, 59, 0.8)'
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: { color: '#94a3b8', boxWidth: 12, padding: 12 }
-                    }
-                }
-            }
-        });
-    }
 }
 
 function updateCharts(chartData) {
@@ -460,17 +312,7 @@ function updateCharts(chartData) {
         charts.cache.update();
     }
 
-    if (charts.sdeMarket && chartData.sdeMarketDistribution) {
-        charts.sdeMarket.data.labels = chartData.sdeMarketDistribution.map(d => d._id);
-        charts.sdeMarket.data.datasets[0].data = chartData.sdeMarketDistribution.map(d => d.count || 0);
-        charts.sdeMarket.update();
-    }
 
-    if (charts.userMatched && chartData.userMatchDistribution) {
-        charts.userMatched.data.labels = chartData.userMatchDistribution.map(d => d._id);
-        charts.userMatched.data.datasets[0].data = chartData.userMatchDistribution.map(d => d.count || 0);
-        charts.userMatched.update();
-    }
 }
 
 // Global function to update funnel chart

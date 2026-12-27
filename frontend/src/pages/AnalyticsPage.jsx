@@ -32,21 +32,11 @@ export default function AnalyticsPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="lg:col-span-2"><JobSummary stats={stats} metrics={data.metrics} /></div>
-
-        <div className="bg-surface border border-border rounded-xl p-6">
-          <h3 className="text-lg font-semibold text-textMain mb-4">Evaluated roles including archive</h3>
-          <div className="h-64"><ChartCanvas type="doughnut" options={doughnutOpts} data={{ labels: (charts.sdeMarketDistribution || []).map((i) => i._id), datasets: [{ data: (charts.sdeMarketDistribution || []).map((i) => i.count || 0), backgroundColor: ['#8b5cf6', '#f59e0b', '#64748b'], borderWidth: 2, borderColor: 'rgba(30,41,59,0.8)' }] }} /></div>
-        </div>
-
-        <div className="bg-surface border border-border rounded-xl p-6">
-          <h3 className="text-lg font-semibold text-textMain mb-4">Profile matches including archive</h3>
-          <div className="h-64"><ChartCanvas type="doughnut" options={doughnutOpts} data={{ labels: (charts.userMatchDistribution || []).map((i) => i._id), datasets: [{ data: (charts.userMatchDistribution || []).map((i) => i.count || 0), backgroundColor: ['#22c55e', '#3b82f6', '#06b6d4'], borderWidth: 2, borderColor: 'rgba(30,41,59,0.8)' }] }} /></div>
-        </div>
+        <div className="lg:col-span-2"><JobSummary stats={stats} /></div>
 
         <div className="bg-surface border border-border rounded-xl p-6 lg:col-span-2">
-          <h3 className="text-lg font-semibold text-textMain mb-4">Daily Pipeline Activity (Last 7 Days)</h3>
-          <div className="h-72"><ChartCanvas type="line" options={{ responsive: true, maintainAspectRatio: false }} data={{ labels: (charts.dailyTrend || []).map((i) => i._id), datasets: [{ label: 'Jobs Found', data: (charts.dailyTrend || []).map((i) => i.jobsFound || 0), borderColor: '#3b82f6', tension: 0.35 }] }} /></div>
+          <h3 className="text-lg font-semibold text-textMain mb-4">First seen in the last 7 days (IST)</h3>
+          <div className="h-72"><ChartCanvas type="line" options={{ responsive: true, maintainAspectRatio: false }} data={{ labels: (charts.dailyTrend || []).map((i) => i._id), datasets: [{ label: 'New distinct jobs', data: (charts.dailyTrend || []).map((i) => i.jobsFound || 0), borderColor: '#3b82f6', tension: 0.35 }] }} /></div>
         </div>
 
         <div className="bg-surface border border-border rounded-xl p-6">

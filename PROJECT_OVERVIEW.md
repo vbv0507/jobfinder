@@ -1023,7 +1023,7 @@ Addressed two core production issues:
 - **Batch 2**: `/jobs`, `/saved`, `/applied`, `/rejected`, `/local-jobs`, `/closed-jobs`, `/expired`, `/ai-rejected`, `/job/:id`.
 - **Batch 3**: `/companies`, `/seed-companies`, `/profile`, `/pipeline`.
 - **Batch 4**: `/telegram`, `/telegram-dashboard`, `/analytics`, `/ai-dashboard`, `/ai-explainability`, `/discovery`, `/logs`, `/cache`.
-- **Batch 5**: `/admin/timeline`, `/admin/ai`, `/admin/config`, `/admin/users`, `/admin/scraper`, `/evidence`.
+- **Batch 5**: `/admin/timeline`, `/admin/ai`, `/admin/users`, `/admin/scraper`, `/evidence`.
 - `views/viewer/welcome.ejs` was intentionally not converted. All frontend API calls and file downloads attach the Clerk Bearer token via `frontend/src/lib/api.js`.
 
 ### Merge with `origin/main` (`6bf7a65`)

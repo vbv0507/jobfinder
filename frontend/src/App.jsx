@@ -22,7 +22,6 @@ const LogsPage = lazy(() => import('./pages/LogsPage'));
 const CacheDashboardPage = lazy(() => import('./pages/CacheDashboardPage'));
 const AdminTimelinePage = lazy(() => import('./pages/AdminTimelinePage'));
 const AdminAiPage = lazy(() => import('./pages/AdminAiPage'));
-const AdminConfigPage = lazy(() => import('./pages/AdminConfigPage'));
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'));
 const AdminScraperPage = lazy(() => import('./pages/AdminScraperPage'));
 const EvidencePage = lazy(() => import('./pages/EvidencePage'));
@@ -66,7 +65,6 @@ export default function App() {
           <Route path="/admin/ai" element={<ProtectedRoute requireAdmin><AdminAiPage /></ProtectedRoute>} />
           <Route path="/admin/scraper" element={<ProtectedRoute requireAdmin><AdminScraperPage /></ProtectedRoute>} />
           <Route path="/admin/users" element={<ProtectedRoute requireSuperAdmin><AdminUsersPage /></ProtectedRoute>} />
-          <Route path="/admin/config" element={<ProtectedRoute requireSuperAdmin><AdminConfigPage /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

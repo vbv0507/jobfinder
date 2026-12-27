@@ -2,6 +2,8 @@ const chalk = require("chalk");
 const { withLogContext } = require("../utils/logger");
 
 const Company = require("../models/Company");
+const { selectUnseen } = require("../services/pipeline/distinctJobs");
+const { postingKey } = require("../utils/postingKey");
 const RawJob = require("../models/RawJob");
 const MatchedJob = require("../models/MatchedJob");
 const RejectedJob = require("../models/RejectedJob");
@@ -391,7 +393,11 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
             // Absence only proves closure on a complete, unfiltered board.
             completeBoard = activeAdapter === adapter && adapter.completeBoard === true && !adapter.droppedJobs.length;
             droppedJobs = activeAdapter.droppedJobs || [];
-            validJobs = applyJobFilters(jobs, company, droppedJobs);
+            const unseen = await selectUnseen(company._id, jobs);
+            companyDuplicates = jobs.length - unseen.length;
+            stats.duplicates += companyDuplicates;
+            stats.duplicatePreventionCount += companyDuplicates;
+            validJobs = applyJobFilters(unseen, company, droppedJobs);
             companyMetrics.jobsValidated = validJobs.length;
             
             droppedJobs.forEach(dj => {
@@ -505,15 +511,19 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
              if (droppedJobs.length > 0) {
                  const RejectedJob = require("../models/RejectedJob");
                  try {
-                     const bulkOps = droppedJobs.map(drop => ({
+                     const candidates = new Map();
+                     for (const drop of droppedJobs) {
+                         if (drop.applyLink && drop.validationStage !== 'Duplicate') {
+                             candidates.set(postingKey(company._id, drop), drop);
+                         }
+                     }
+                     const known = await RejectedJob.distinct('postingKey', { postingKey: { $in: [...candidates.keys()] } });
+                     for (const key of known) candidates.delete(key);
+                     const bulkOps = [...candidates].map(([key, drop]) => ({
                          updateOne: {
-                             filter: { 
-                                 role: drop.jobTitle, 
-                                 company: company._id,
-                                 applyLink: drop.applyLink
-                             },
-                             update: { 
-                                 $set: { 
+                             filter: { postingKey: key },
+                             update: {
+                                 $setOnInsert: {
                                      role: drop.jobTitle,
                                      location: drop.location,
                                      applyLink: drop.applyLink,
@@ -527,14 +537,14 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
                              upsert: true
                          }
                      }));
-                     await RejectedJob.bulkWrite(bulkOps, { ordered: false });
+                     if (bulkOps.length) await RejectedJob.bulkWrite(bulkOps, { ordered: false });
                  } catch (err) {
                      console.log(chalk.red(`[RejectedJob] BulkWrite error for ${company.name}: ${err.message}`));
                  }
              }
              
              // Track exact funnel for this company
-             companyMetrics.funnel.parsed = jobs.length;
+             companyMetrics.funnel.parsed = jobs.length - companyDuplicates;
              companyMetrics.funnel.passed = validJobs.length;
              droppedJobs.forEach(drop => {
                if (drop.validationStage === 'Duplicate') companyMetrics.funnel.duplicate++;
@@ -605,7 +615,7 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
                 console.log(chalk.gray(`Skipped analysis for ${job.title}: ${result.reason}`));
                 logEvent("AI Evaluation", "INFO", `Skipped ${job.title}: ${result.reason}`);
                 
-                await savePreFilteredRejection(rawJob, company, job, result.reason);
+                if (!result.retryLater) await savePreFilteredRejection(rawJob, company, job, result.reason);
                 return;
               }
 
@@ -636,21 +646,20 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
                 result.analysis,
               );
 
-              if (matched) {
+              if (matched && !isDuplicate) {
                 stats.jobsMatched++;
-                stats.newJobs++;
                 companyJobsMatched++;
                 pipelineState.jobsMatched++;
                 companyMetrics.funnel.matched++;
                 
-                if (!isDuplicate) companyMetrics.funnel.saved++;
+                companyMetrics.funnel.saved++;
                 
                 const providerStr = result.analysis.provider ? result.analysis.provider.charAt(0).toUpperCase() + result.analysis.provider.slice(1) : "Gemini";
                 stats.aiProviderUsed = providerStr;
                 
                 const providerChainStr = result.analysis.providerChain ? result.analysis.providerChain.join(' -> ') : providerStr;
                 console.log(chalk.green(`Matched (Score: ${result.analysis.score}) | Saved to DB for 8 PM Digest`));
-              } else {
+              } else if (!matched) {
                   companyMetrics.funnel.aiRejected++;
               }
             } catch (error) {
@@ -665,7 +674,7 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
             }); // End of job withLogContext
           }
 
-          if (companyErrors > 0 && companyErrors === validJobs.length) {
+          if (companyErrors > 0 && companyErrors === jobsToProcess.length) {
             companyStatus = "failed";
             companyErrorMsg = "All jobs failed analysis";
             stats.failedCompanies++;
@@ -688,7 +697,7 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
           }
           
           // Closed Job Detection
-          if (validJobs.length > 0) {
+          if (jobs.length > 0) {
               stats.companiesWithJobs++;
           } else {
               stats.companiesWithoutJobs++;
@@ -701,7 +710,7 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
                   return jId;
               });
               
-              const missingRawJobs = await RawJob.find({ company: company._id, jobId: { $nin: activeJobIds } }).select("_id");
+              const missingRawJobs = await RawJob.find({ company: company._id, jobId: { $nin: activeJobIds }, postingKey: { $nin: jobs.map(j => postingKey(company._id, j)) } }).select("_id");
               const missingRawJobIds = missingRawJobs.map(r => r._id);
               
               if (missingRawJobIds.length > 0) {

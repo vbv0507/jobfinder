@@ -8,6 +8,7 @@ const rawJobSchema=new mongoose.Schema({
     location:String,
     salary:String,
     jobId:String,
+    postingKey: { type: String, unique: true, sparse: true },
     experience:String,
     description:String,
     applyLink:String,

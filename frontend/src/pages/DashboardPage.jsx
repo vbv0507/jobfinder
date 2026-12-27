@@ -8,85 +8,10 @@ import JobSummary from '../components/JobSummary';
 import MetricCard from '../components/MetricCard';
 import ChartCanvas from '../components/ChartCanvas';
 
-function humanize(name) {
-  return name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/Ms$/, ' ms');
-}
-
-function HistoricalSummary({ snapshot }) {
-  if (!snapshot) return null;
-  const statuses = snapshot.statusCounts || {};
-  const totals = snapshot.totals || {};
-  const archived = snapshot.archivedJobMetrics || {};
-  const overview = [
-    ['Run records', snapshot.sourceLogCount],
-    ['Successful runs', statuses.successRuns],
-    ['Partial-success runs', statuses.partialSuccessRuns],
-    ['Failed runs', statuses.failedRuns],
-    ['Listing appearances', totals.jobsScraped],
-    ['AI evaluations', totals.aiEvaluations],
-    ['Jobs matched', totals.jobsMatched],
-    ['Archived AI rejections', archived.aiRejectedCount],
-  ];
-
-  const detailEntries = [];
-  for (const [group, obj] of [
-    ['Run statuses', statuses],
-    ['Totals', totals],
-    ['Averages', snapshot.averages || {}],
-    ['Average sample counts', snapshot.averageCounts || {}],
-    ['Archived job totals', archived],
-    ['Last archived run', snapshot.latestRunMetrics || {}],
-  ]) {
-    for (const [k, v] of Object.entries(obj)) {
-      if (typeof v === 'number' && Number.isFinite(v)) {
-        detailEntries.push([`${group}: ${humanize(k)}`, v]);
-      }
-    }
-  }
-  for (const [reason, count] of Object.entries(snapshot.validationDropsByReason || {})) {
-    if (typeof count === 'number' && Number.isFinite(count)) {
-      detailEntries.push([`Validation drops: ${reason}`, count]);
-    }
-  }
-
-  return (
-    <div className="mb-8 bg-surface border border-border rounded-xl shadow-sm p-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-        <div>
-          <h2 className="text-lg font-semibold text-textMain">Historical Scraper Metrics</h2>
-          <p className="text-xs text-textMuted mt-1">Numeric summary of runs before detailed logs were archived.</p>
-        </div>
-        <span className="text-xs text-textMuted">
-          {snapshot.snapshotAt ? `Snapshot: ${formatIST(snapshot.snapshotAt)}` : 'Historical snapshot'}
-        </span>
-      </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
-        {overview.filter(([, v]) => typeof v === 'number').map(([label, value]) => (
-          <div key={label} className="bg-background border border-border rounded-lg p-3">
-            <p className="text-xs text-textMuted">{label}</p>
-            <p className="text-lg font-semibold text-textMain mt-1">{value.toLocaleString('en-US')}</p>
-          </div>
-        ))}
-      </div>
-      <details className="border-t border-border pt-3">
-        <summary className="text-sm text-primary cursor-pointer">Show all archived numeric metrics</summary>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4">
-          {detailEntries.map(([label, value]) => (
-            <div key={label} className="bg-background border border-border rounded-lg p-3">
-              <p className="text-xs text-textMuted capitalize">{label}</p>
-              <p className="text-lg font-semibold text-textMain mt-1">{value.toLocaleString('en-US', { maximumFractionDigits: 2 })}</p>
-            </div>
-          ))}
-        </div>
-      </details>
-    </div>
-  );
-}
-
 export default function DashboardPage() {
   const { user, isAdmin, isSuperAdmin, getToken } = useAuth();
   const socketRef = useRef(null);
-  const [payload, setPayload] = useState({ metrics: {}, stats: {}, pipeline: {}, charts: {}, cache: null, scheduler: null, historicalSearchMetrics: null });
+  const [payload, setPayload] = useState({ metrics: {}, stats: {}, pipeline: {}, charts: {}, cache: null, scheduler: null });
   const [viewerStats, setViewerStats] = useState(null);
   const [funnel, setFunnel] = useState({ company: 'Waiting...', data: null });
   const [socketState, setSocketState] = useState('Connecting');
@@ -114,9 +39,6 @@ export default function DashboardPage() {
         charts: next?.charts || prev.charts,
         cache: next?.cache ?? prev.cache,
         scheduler: next?.scheduler ?? prev.scheduler,
-        historicalSearchMetrics: Object.prototype.hasOwnProperty.call(next || {}, 'historicalSearchMetrics')
-          ? next.historicalSearchMetrics
-          : prev.historicalSearchMetrics,
       }));
     };
 
@@ -137,7 +59,7 @@ export default function DashboardPage() {
       setStatusMsg(err?.message || String(err || 'Pipeline error'));
       setPayload((p) => ({ ...p, pipeline: { ...p.pipeline, running: false } }));
     });
-    socket.on('analytics:update', (data) => merge({ metrics: data.metrics, charts: data.charts, historicalSearchMetrics: data.historicalSearchMetrics }));
+    socket.on('analytics:update', (data) => merge({ metrics: data.metrics, charts: data.charts, stats: data.stats }));
     socket.on('validation_funnel_update', (data) => setFunnel({ company: data.company, data: data.funnel }));
 
     return () => {
@@ -147,7 +69,7 @@ export default function DashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [getToken]);
 
-  const { metrics, stats, pipeline, charts, cache, scheduler, historicalSearchMetrics } = payload;
+  const { metrics, stats, pipeline, charts, cache, scheduler } = payload;
   const running = Boolean(pipeline?.running);
   const totalScraped = metrics['Actually Scraped'] || 0;
   const successful = metrics['Successful Companies'] || 0;
@@ -159,17 +81,9 @@ export default function DashboardPage() {
   };
   const stopPipeline = () => socketRef.current?.emit('pipeline:stop');
 
-  const sdeData = {
-    labels: (charts.sdeMarketDistribution || []).map((d) => d._id),
-    datasets: [{ data: (charts.sdeMarketDistribution || []).map((d) => d.count || 0), backgroundColor: ['#8b5cf6', '#f59e0b', '#64748b'], borderWidth: 2, borderColor: 'rgba(30,41,59,0.8)' }],
-  };
-  const matchData = {
-    labels: (charts.userMatchDistribution || []).map((d) => d._id),
-    datasets: [{ data: (charts.userMatchDistribution || []).map((d) => d.count || 0), backgroundColor: ['#22c55e', '#3b82f6', '#06b6d4'], borderWidth: 2, borderColor: 'rgba(30,41,59,0.8)' }],
-  };
   const runtimeData = {
     labels: (charts.dailyTrend || []).map((i) => i._id),
-    datasets: [{ label: 'Jobs Found', data: (charts.dailyTrend || []).map((i) => i.jobsFound || 0), borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,0.1)', fill: true, tension: 0.4 }],
+    datasets: [{ label: 'New distinct jobs', data: (charts.dailyTrend || []).map((i) => i.jobsFound || 0), borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,0.1)', fill: true, tension: 0.4 }],
   };
   const cacheData = {
     labels: ['Live'],
@@ -180,15 +94,14 @@ export default function DashboardPage() {
   };
   const funnelData = funnel.data
     ? {
-        labels: ['Parsed', 'Valid (Pre-AI)', 'AI Rejected', 'AI Matched'],
+        labels: ['Unseen', 'Valid (Pre-AI)', 'AI Rejected', 'AI Matched'],
         datasets: [{ label: 'Jobs', data: [funnel.data.parsed || 0, funnel.data.passed || 0, funnel.data.aiRejected || 0, funnel.data.matched || 0], backgroundColor: ['#64748b', '#3b82f6', '#ef4444', '#22c55e'] }],
       }
     : {
-        labels: ['Parsed', 'Passed', 'Matched'],
+        labels: ['Unseen', 'Passed', 'Matched'],
         datasets: [{ label: 'Jobs', data: [0, 0, 0], backgroundColor: ['#94a3b8', '#3b82f6', '#22c55e'] }],
       };
 
-  const doughnutOpts = { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: '#94a3b8', boxWidth: 12, padding: 12 } } } };
 
   return (
     <div className="space-y-8">
@@ -306,29 +219,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <div>
-        <JobSummary stats={stats} metrics={metrics} />
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-surface border border-border rounded-xl p-5 shadow-sm">
-            <h3 className="text-sm font-semibold text-textMain mb-4 flex items-center gap-2">
-              <i className="fa-solid fa-chart-pie text-primary" /> Evaluated roles including archive
-            </h3>
-            <div className="h-60 relative"><ChartCanvas type="doughnut" data={sdeData} options={doughnutOpts} /></div>
-          </div>
-          <div className="bg-surface border border-border rounded-xl p-5 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-textMain flex items-center gap-2">
-                <i className="fa-solid fa-user-gear text-success" /> Profile matches including archive
-              </h3>
-              <span className="text-xs text-textMuted">{stats.totalMatchedToUser?.toLocaleString('en-IN') ?? '—'} matches</span>
-            </div>
-            <div className="h-60 relative"><ChartCanvas type="doughnut" data={matchData} options={doughnutOpts} /></div>
-          </div>
-        </div>
-      </div>
-
-      <HistoricalSummary snapshot={historicalSearchMetrics} />
+      <JobSummary stats={stats} />
 
       <div>
         <h2 className="text-lg font-semibold text-textMain mb-4">Daily Digest & Verification Status</h2>
@@ -347,9 +238,6 @@ export default function DashboardPage() {
         <h2 className="text-lg font-semibold text-textMain mb-4">Pipeline Execution Metrics</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
           <MetricCard title="Companies Monitored" value={running ? `${pipeline.companyIndex || 0} / ${pipeline.totalCompanies || 0}` : pipeline.totalCompanies || metrics['Actually Scraped'] || 0} icon="fa-building" color="text-primary" />
-          <MetricCard title={running ? "Listings scanned so far" : "Last scan listings"} value={running ? pipeline.jobsScraped : metrics['Raw Jobs']} icon="fa-briefcase" color="text-success" />
-          <MetricCard title="Matched Jobs" value={running ? pipeline.matchedJobs || 0 : metrics['Matched Jobs'] || 0} icon="fa-check-double" color="text-success" />
-          <MetricCard title="AI Evaluated" value={metrics['AI Evaluations'] || 0} icon="fa-microchip" color="text-primary" />
           <MetricCard title="Healthy Companies" value={metrics['Successful Companies'] || 0} icon="fa-check-circle" color="text-success" />
           <MetricCard title="Failed Companies" value={metrics['Failed Companies'] || 0} icon="fa-times-circle" color="text-error" />
           <MetricCard title="Parser Errors" value={metrics['Parser Failures'] || 0} icon="fa-code" color="text-warning" />
@@ -361,7 +249,7 @@ export default function DashboardPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="bg-surface border border-border rounded-xl p-5 shadow-sm">
-          <h3 className="text-sm font-medium text-textMain mb-4">Pipeline Runtime History</h3>
+          <h3 className="text-sm font-medium text-textMain mb-4">New jobs by first appearance (IST)</h3>
           <div className="h-64"><ChartCanvas type="line" data={runtimeData} options={{ responsive: true, maintainAspectRatio: false }} /></div>
         </div>
         <div className="bg-surface border border-border rounded-xl p-5 shadow-sm">

@@ -79,6 +79,7 @@ async function runRawQueuePipeline(options = {}) {
         try {
             const result = await runEvaluationPipeline(rawJob, profile, aiState);
 
+            if (result.retryLater) continue;
             if (result.skipped) {
                 rejectedCount++;
                 await savePreFilteredRejection(rawJob, company, rawJob, result.reason);

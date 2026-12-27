@@ -1,3 +1,4 @@
+const { postingKey } = require("../../utils/postingKey");
 const crypto = require("crypto");
 const RawJob = require("../../models/RawJob");
 const MatchedJob = require("../../models/MatchedJob");
@@ -17,9 +18,10 @@ const savePreFilteredRejection = async (rawJob, company, job, reason) => {
   await rawJob.save();
 
   await RejectedJob.findOneAndUpdate(
-    { rawJob: rawJob._id },
+    { $or: [{ rawJob: rawJob._id }, { postingKey: postingKey(company._id, job) }] },
     {
       $set: {
+        postingKey: postingKey(company._id, job),
         rawJob: rawJob._id,
         company: company._id,
         role: job.title,
@@ -49,7 +51,7 @@ const savePreFilteredRejection = async (rawJob, company, job, reason) => {
 
 const saveRawJob = async (company, job, stats = null) => {
   const saveStartTime = performance.now();
-  let status = 'saved';
+  const key = postingKey(company._id, job);
 
   const logValidationFailure = (rule, reason) => {
       if (stats) stats.validationDrops++;
@@ -123,7 +125,9 @@ const saveRawJob = async (company, job, stats = null) => {
   } : null;
 
   const updateData = {
-    $set: {
+    $setOnInsert: {
+      company: company._id,
+      postingKey: key,
       title: job.title,
       location: job.location,
       salary: job.salary,
@@ -141,13 +145,17 @@ const saveRawJob = async (company, job, stats = null) => {
       resolvedJobId = crypto.createHash("md5").update(job.applyLink).digest("hex");
   }
 
+  updateData.$setOnInsert.jobId = resolvedJobId;
   let rawJob;
+  let inserted;
   try {
-    rawJob = await RawJob.findOneAndUpdate(
-      { company: company._id, jobId: resolvedJobId },
+    const result = await RawJob.findOneAndUpdate(
+      { $or: [{ postingKey: key }, { company: company._id, jobId: resolvedJobId }, { company: company._id, applyLink: job.applyLink }] },
       updateData,
-      { upsert: true, returnDocument: "after" }
+      { upsert: true, returnDocument: "after", includeResultMetadata: true }
     );
+    rawJob = result.value;
+    inserted = Boolean(result.lastErrorObject.upserted);
   } catch (err) {
     if (err.code === 11000) {
       if (stats) stats.duplicates++;
@@ -157,10 +165,14 @@ const saveRawJob = async (company, job, stats = null) => {
     return null;
   }
 
+  if (!inserted && !sourceData && (rawJob.aiEvaluated || rawJob.aiMatched)) {
+    if (stats) stats.duplicates++;
+    return null;
+  }
   if (stats) {
-    stats.jobsSaved++;
+    if (inserted) stats.jobsSaved++;
     stats.totalSaveTime = (stats.totalSaveTime || 0) + (performance.now() - saveStartTime);
-    if (rawJob && rawJob.createdAt && rawJob.updatedAt && Math.abs(new Date(rawJob.createdAt).getTime() - new Date(rawJob.updatedAt).getTime()) < 1000) {
+    if (inserted) {
       stats.newJobs = (stats.newJobs || 0) + 1;
       try {
         const pipelineState = require('../pipelineState');
@@ -210,9 +222,10 @@ const saveMatchedJob = async (rawJob, company, job, analysis) => {
 
   if (analysis.suitable !== true || score < MATCH_THRESHOLD) {
     await RejectedJob.findOneAndUpdate(
-      { rawJob: rawJob._id },
+      { $or: [{ rawJob: rawJob._id }, { postingKey: postingKey(company._id, job) }] },
       {
         $set: {
+          postingKey: postingKey(company._id, job),
           rawJob: rawJob._id,
           company: company._id,
           role: job.title,

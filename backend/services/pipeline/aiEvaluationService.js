@@ -158,6 +158,7 @@ const runEvaluationPipeline = async (job, profile, aiState) => {
     return {
       skipped: true,
       reason: descriptionResult.reason,
+      retryLater: true,
       descriptionUpdated: descriptionResult.enriched,
     };
   }

@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 
 const rejectedJobSchema = new mongoose.Schema({
+    postingKey: { type: String, unique: true, sparse: true },
     rawJob: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "RawJob"
