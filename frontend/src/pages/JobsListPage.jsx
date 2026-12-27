@@ -144,11 +144,14 @@ export default function JobsListPage({ view = 'matched' }) {
     }
   }
 
-  const term = search.toLowerCase();
+  const terms = search.trim().toLowerCase().split(/\s+/);
   const filtered = jobs.filter((job) => {
-    const role = (job.role || '').toLowerCase();
-    const company = (job.company?.name || '').toLowerCase();
-    return role.includes(term) || company.includes(term);
+    const text = [job.role, job.company?.name, job.location].join(' ').toLowerCase();
+    return terms.every((term) => {
+      if (term === 'intern') return /\bintern(ship)?s?\b/.test(text);
+      if (['i', 'ii', 'iii'].includes(term)) return text.split(/\W+/).includes(term);
+      return text.includes(term);
+    });
   });
 
   return (
@@ -158,6 +161,7 @@ export default function JobsListPage({ view = 'matched' }) {
           <h1 className="text-2xl font-bold tracking-tight text-textMain mb-1">{meta.title}</h1>
           <p className="text-textMuted text-sm">
             {meta.subtitle}
+            {!loading && !error && <span className="ml-2">{filtered.length} of {jobs.length} jobs</span>}
             {companyFilter && <span className="ml-2 text-primary font-medium">(Filtered: {companyFilter})</span>}
           </p>
         </div>
@@ -169,7 +173,7 @@ export default function JobsListPage({ view = 'matched' }) {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search roles or companies..."
+              placeholder="Role, company or location..."
               className="w-full bg-background border border-border rounded-lg pl-8 pr-3 py-2 text-sm text-textMain focus:outline-none focus:border-primary"
             />
           </div>

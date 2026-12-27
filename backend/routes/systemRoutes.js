@@ -49,7 +49,6 @@ router.get('/detailed-health', requireAdmin, async (req, res) => {
         ai: {
             gemini: pipelineState.geminiStatus || "Unknown",
             groq: pipelineState.groqStatus || "Unknown",
-            openrouter: pipelineState.openrouterStatus || "Unknown",
 
             local: pipelineState.localStatus || "Ready"
         },

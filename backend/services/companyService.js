@@ -1,10 +1,7 @@
 const Company = require("../models/Company");
 const companies = require("../utils/companies");
 
-// Older seed entries keep matching rules with the scraper settings.  The
-// pipeline, however, reads these rules from the Company document itself.
-// Normalize them at the boundary so every seeded company is filtered the same
-// way, without having to duplicate 72 sets of rules in utils/companies.js.
+// Store filters on the company document for the search pipeline.
 const normalizeSeedCompany = (company) => {
     const scraperConfig = company.scraperConfig || {};
 
@@ -23,9 +20,6 @@ const normalizeSeedCompany = (company) => {
 };
 
 const seedCompanies = async () => {
-    const seedNames = new Set(companies.map(c => c.name));
-
-    // 1. Upsert all companies from utils/companies.js
     for (const seedCompany of companies) {
         const company = normalizeSeedCompany(seedCompany);
         const updateDoc = {
@@ -44,23 +38,14 @@ const seedCompanies = async () => {
         );
     }
 
-    // 2. Unset stale adapter overrides on all active seed companies
-    await Company.updateMany(
-        { 
-            name: { $in: companies.filter(c => !c.adapter).map(c => c.name) },
-            adapter: { $exists: true }
-        },
-        { $unset: { adapter: "" } }
-    );
-
-    // 3. Deactivate any unconfigured custom companies in DB that are not actively in seed
+    // Retire only managed seeds. Keep custom companies and job history intact.
     const activeSeedNames = companies.filter(c => c.active !== false).map(c => c.name);
     await Company.updateMany(
         {
             name: { $nin: activeSeedNames },
-            active: true
+            isSeedCompany: true
         },
-        { $set: { active: false } }
+        { $set: { active: false, isSeedCompany: false } }
     );
 
     console.log(`[Seed] Companies Seeded Successfully: ${companies.length} (${activeSeedNames.length} active)`);

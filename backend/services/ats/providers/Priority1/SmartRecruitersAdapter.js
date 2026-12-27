@@ -26,7 +26,7 @@ class SmartRecruitersAdapter extends BaseAdapter {
     let url = this.company.scraperConfig?.apiUrl;
     const board = this.company.scraperConfig?.boardToken || this.company.scraperConfig?.board;
     const method = this.company.scraperConfig?.apiMethod || 'GET';
-    let headers = this.company.scraperConfig?.apiHeaders ? Object.fromEntries(this.company.scraperConfig.apiHeaders) : {};
+    const headers = this.company.scraperConfig?.apiHeaders;
 
     if (!url && board) {
       url = `https://api.smartrecruiters.com/v1/companies/${board}/postings`;
@@ -45,14 +45,15 @@ class SmartRecruitersAdapter extends BaseAdapter {
 
     // Paginate: SmartRecruiters caps at 100 per page
     const PAGE_SIZE = 100;
+    const country = this.company.scraperConfig?.country?.toLowerCase();
     let offset = 0;
     let allJobs = [];
     let totalFound = null;
 
     while (true) {
-      const pageUrl = `${url}?limit=${PAGE_SIZE}&offset=${offset}`;
-      const response = await this.fetch(pageUrl, { method, headers, data: null });
-      const page = response.data?.content || [];
+      const response = await this.fetch(url, { method, headers, params: { limit: PAGE_SIZE, offset, country } });
+      const page = response.data?.content;
+      if (!Array.isArray(page)) throw new Error('Invalid SmartRecruiters jobs response');
 
       if (totalFound === null) {
         totalFound = response.data?.totalFound ?? null;
@@ -67,6 +68,8 @@ class SmartRecruitersAdapter extends BaseAdapter {
       if (offset >= 1000) break;
     }
 
+    this.completeBoard = !country && totalFound === allJobs.length;
+    if (totalFound > allJobs.length) this.warning = 'Partial SmartRecruiters results';
     return allJobs.map(item => this.normalizeJob({
       title: item.name,
       location: [

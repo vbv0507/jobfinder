@@ -1,3 +1,4 @@
+const { launchBrowser } = require('../../../browserManager');
 const BaseAdapter = require('../../BaseAdapter');
 const { normalizeDate } = require('../../../../utils/dateNormalizer');
 
@@ -33,7 +34,6 @@ class PlaywrightNetworkAdapter extends BaseAdapter {
   }
 
   async searchJobs() {
-    const { chromium } = require('playwright');
     const config = this.company.scraperConfig || {};
 
     const careerPageUrl  = config.careerPageUrl  || this.company.careerUrl;
@@ -54,15 +54,7 @@ class PlaywrightNetworkAdapter extends BaseAdapter {
     let browser = null;
 
     try {
-      browser = await chromium.launch({
-        headless: true,
-        args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox',
-          '--disable-blink-features=AutomationControlled',
-          '--disable-web-security',
-        ]
-      });
+      browser = await launchBrowser();
 
       const context = await browser.newContext({
         userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',

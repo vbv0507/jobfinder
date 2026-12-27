@@ -27,7 +27,7 @@ class GreenhouseAdapter extends BaseAdapter {
     let url = this.company.scraperConfig?.apiUrl;
     const board = this.company.scraperConfig?.boardToken || this.company.scraperConfig?.board;
     const method = this.company.scraperConfig?.apiMethod || 'GET';
-    let headers = this.company.scraperConfig?.apiHeaders ? Object.fromEntries(this.company.scraperConfig.apiHeaders) : {};
+    const headers = this.company.scraperConfig?.apiHeaders;
     const data = this.company.scraperConfig?.apiPayload || null;
 
     if (!url && board) {
@@ -49,6 +49,8 @@ class GreenhouseAdapter extends BaseAdapter {
     const response = await this.fetch(url, { method, headers, data });
     const jobsFromApi = response.data?.jobs || response.data || [];
 
+    if (!Array.isArray(jobsFromApi)) throw new Error('Invalid Greenhouse jobs response');
+    this.completeBoard = (response.data.meta?.total ?? jobsFromApi.length) === jobsFromApi.length;
     return jobsFromApi.map(item => {
       const officeNames = (item.offices || []).map(o => o.name).join(", ");
       const departmentNames = (item.departments || []).map(d => d.name).join(", ");

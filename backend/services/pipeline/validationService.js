@@ -135,7 +135,13 @@ const hasTargetKeyword = (job, company) => {
   if (validTargets.length === 0) return { passed: true };
   
   const text = [job.title, job.experience].filter(Boolean).join(" ").toLowerCase();
-  const matchedTarget = validTargets.some((keyword) => text.includes(keyword.toLowerCase().trim()));
+  const matchedTarget = validTargets.some(keyword => {
+    const term = keyword.toLowerCase().trim();
+    // Short acronyms such as AI should not match "training" or "retail".
+    return term.length <= 3
+      ? new RegExp('(?:^|\\W)' + escapeRegExp(term) + '(?=$|\\W)').test(text)
+      : text.includes(term);
+  });
   
   if (!matchedTarget) {
       return { passed: false, reason: `Title missing target keywords (e.g. ${validTargets[0]})` };
@@ -171,7 +177,10 @@ const applyJobFilters = (jobs, company, droppedJobs = []) => {
     job.location = normalizeLocation(job.location);
     
     // Deduplication (Phase 4 Sequence: Scraper -> Duplicate)
-    const dedupKey = `${job.title.toLowerCase()}||${job.location.toLowerCase()}`;
+    // Different requisitions can share a title and city.
+    const dedupKey = job.jobId && job.jobId !== "unknown"
+      ? String(job.jobId)
+      : job.applyLink || job.url;
     if (!uniqueJobs.has(dedupKey)) {
         uniqueJobs.set(dedupKey, job);
     } else {

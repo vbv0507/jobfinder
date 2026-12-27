@@ -1,57 +1,47 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { useAuth as useClerkAuth } from '@clerk/clerk-react';
-import { apiFetch, setTokenGetter } from '../lib/api';
+import { setTokenGetter } from '../lib/api';
+import { loadAccount } from '../lib/account';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const { isLoaded, isSignedIn, getToken, signOut } = useClerkAuth();
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { isLoaded, isSignedIn, userId, getToken, signOut } = useClerkAuth();
+  const [request, setRequest] = useState(0);
+  const [account, setAccount] = useState(null);
+  const current = isSignedIn && account?.id === userId && account?.request === request;
+  const user = current ? account.user : null;
+  const error = current ? account.error : null;
 
   useEffect(() => {
     setTokenGetter(isSignedIn ? getToken : null);
     return () => setTokenGetter(null);
   }, [isSignedIn, getToken]);
 
-  const loadUser = useCallback(async () => {
-    if (!isLoaded) return;
-    if (!isSignedIn) {
-      setUser(null);
-      setError(null);
-      setLoading(false);
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) {
+      setAccount(null);
       return;
     }
-
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await apiFetch('/api/auth/me');
-      setUser(data.user || null);
-    } catch (err) {
-      setUser(null);
-      setError(err);
-    } finally {
-      setLoading(false);
+    const controller = new AbortController();
+    function finish(result) {
+      if (!controller.signal.aborted) setAccount({ id: userId, request, ...result });
     }
-  }, [isLoaded, isSignedIn]);
-
-  useEffect(() => {
-    loadUser();
-  }, [loadUser]);
+    loadAccount(controller.signal).then(user => finish({ user }), error => finish({ error }));
+    return () => controller.abort();
+  }, [isLoaded, isSignedIn, userId, request]);
 
   const value = {
     isLoaded,
     isSignedIn: Boolean(isSignedIn),
     user,
-    loading: !isLoaded || loading,
+    loading: !isLoaded || (isSignedIn && !current),
     error,
     isAdmin: Boolean(user?.isAdmin),
     isSuperAdmin: Boolean(user?.isSuperAdmin),
     getToken,
     signOut,
-    refreshUser: loadUser,
+    refreshUser: () => setRequest(n => n + 1),
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

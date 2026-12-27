@@ -29,8 +29,6 @@ async function verifyScrapers() {
     const aiState = {
         gemini: { available: true, requests: 0, success: 0, failed: 0 },
         groq: { available: true, requests: 0, success: 0, failed: 0 },
-        openrouter: { available: true, requests: 0, success: 0, failed: 0 },
-        litellm: { available: false },
         local: { disabled: true },
         calls: 0
     };

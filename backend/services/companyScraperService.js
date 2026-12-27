@@ -46,6 +46,7 @@ const scrapeCompanies = async (companies) => {
         careerUrl: company.careerUrl,
         adapter: adapter.constructor.name,
         jobs,
+        warning: adapter.warning,
         error: null,
       });
     } catch (error) {

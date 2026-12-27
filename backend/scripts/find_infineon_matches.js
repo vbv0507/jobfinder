@@ -1,7 +1,7 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
 const Company = require('../models/Company');
-const InfineonAdapter = require('../services/ats/providers/Priority1/InfineonAdapter');
+const PositionSearchAdapter = require('../services/ats/providers/Priority1/PositionSearchAdapter');
 const { evaluateJob } = require('../services/geminiService');
 const { getActiveProfile } = require('../services/pipeline/aiEvaluationService');
 const fs = require('fs');
@@ -23,7 +23,7 @@ async function findInfineonMatches() {
     careerUrl: 'https://jobs.infineon.com/careers?query=software&location=India&sort_by=relevance'
   };
 
-  const adapter = new InfineonAdapter(company);
+  const adapter = new PositionSearchAdapter(company);
   const allJobs = await adapter.searchJobs();
   console.log(`\nTotal Live Infineon Jobs Scraped: ${allJobs.length}`);
 
@@ -60,7 +60,6 @@ async function findInfineonMatches() {
   const aiState = {
     gemini: { available: true, requests: 0, success: 0, failed: 0 },
     groq: { available: true, requests: 0, success: 0, failed: 0 },
-    openrouter: { available: true, requests: 0, success: 0, failed: 0 },
     calls: 0
   };
 

@@ -242,7 +242,6 @@ function updateDOM(data) {
         statsMap['metric-telegram-today'] = data.stats.telegramMatchesToday || 0;
         statsMap['metric-verified-gemini'] = data.stats.verifiedGemini || 0;
         statsMap['metric-verified-groq'] = data.stats.verifiedGroq || 0;
-        statsMap['metric-verified-zai'] = data.stats.verifiedZai || 0;
         statsMap['metric-pending-local'] = data.stats.pendingLocal || 0;
         statsMap['metric-digest-sent'] = data.stats.dailyDigestSent ? `Yes (${formatTime(data.stats.dailyDigestSentTime)})` : "No";
         statsMap['metric-next-digest'] = "20:00:00 IST"; // Static as per schedule

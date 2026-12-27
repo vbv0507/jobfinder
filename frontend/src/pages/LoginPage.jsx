@@ -1,9 +1,16 @@
+import { useEffect } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { SignIn } from '@clerk/clerk-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
   const { isLoaded, isSignedIn } = useAuth();
+
+  useEffect(() => {
+    if (!isLoaded || isSignedIn) return;
+    // Start the backend while the user is signing in.
+    fetch('/api/system/health', { cache: 'no-store', signal: AbortSignal.timeout(60000) }).catch(() => {});
+  }, [isLoaded, isSignedIn]);
 
   if (isLoaded && isSignedIn) {
     return <Navigate to="/" replace />;

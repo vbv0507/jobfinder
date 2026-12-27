@@ -144,55 +144,6 @@ const parseJsonResponse = (value = "") => {
     }
 };
 
-const analyzeError = (error) => {
-    const msg = (error.message || "").toLowerCase();
-    const status = error.status || (error.response ? error.response.status : null);
-    
-    // Log the complete error object for production observability
-    console.error("[Error Audit] Complete Error Object:", {
-        status: status,
-        code: error.code,
-        message: error.message,
-        stack: error.stack,
-        response: error.response?.data || error.response,
-        details: error.details || error
-    });
-
-    const is429 = status === 429 || msg.includes("429") || msg.includes("quota") || msg.includes("rate_limit") || msg.includes("resource_exhausted");
-    const is401 = status === 401 || msg.includes("401") || msg.includes("unauthorized") || msg.includes("unauthenticated");
-    const is402 = status === 402 || msg.includes("402") || msg.includes("payment required") || msg.includes("insufficient balance") || msg.includes("no credit");
-    const is400 = status === 400 || msg.includes("400") || msg.includes("invalid api key");
-    const is403 = status === 403 || msg.includes("403") || msg.includes("billing disabled");
-
-    // 429 is a temporary rate-limit / quota pause, NOT a permanent fatal configuration error!
-    const isPermanent = is401 || is402 || is400 || is403;
-
-    let reason = "Unknown Error";
-    if (is429) reason = "429 Rate Limit (Temporary)";
-    else if (is401) reason = "401 Unauthorized";
-    else if (is402) reason = "402 Payment Required (no balance)";
-    else if (is400) reason = "400 Invalid API Key";
-    else if (is403) reason = "403 Billing Disabled";
-    
-    if (isPermanent) {
-        return { permanent: true, reason };
-    }
-
-    if (is429) {
-        return { permanent: false, reason: "429 Rate Limited - Cooldown required" };
-    }
-
-    // Temporary errors
-    const isTempStatus = [500, 502, 503, 504].includes(status) || msg.includes("500") || msg.includes("502") || msg.includes("503") || msg.includes("504") || msg.includes("too many requests");
-    const isNetwork = msg.includes("timeout") || msg.includes("econnreset") || msg.includes("etimedout") || msg.includes("socket");
-
-    if (isTempStatus || isNetwork) {
-        return { permanent: false, reason: "Temporary failures" };
-    }
-
-    return { permanent: false, reason: "Unhandled Temporary Error" };
-};
-
 const validateAiResponse = (parsed, providerName) => {
     if (!parsed || typeof parsed !== "object" || parsed.error) {
         throw new Error(`Invalid JSON response from ${providerName}`);
@@ -233,6 +184,5 @@ const validateAiResponse = (parsed, providerName) => {
 module.exports = {
     buildEvaluationPrompt,
     parseJsonResponse,
-    analyzeError,
     validateAiResponse
 };

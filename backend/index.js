@@ -157,6 +157,7 @@ app.get("/health", (req, res) => {
 
     res.status(status === "ok" ? 200 : 503).json({
         status,
+        accountApi: true,
         timestamp: new Date().toISOString(),
         uptime: `${Math.floor(uptime / 3600)}h ${Math.floor((uptime % 3600) / 60)}m ${Math.floor(uptime % 60)}s`,
         db: dbState[mongoose.connection.readyState] || "unknown",

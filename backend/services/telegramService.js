@@ -1,10 +1,4 @@
-const { TelegramClient } = require("telegram");
-const { StringSession } = require("telegram/sessions");
-const { NewMessage } = require("telegram/events");
-const { ConnectionTCPObfuscated } = require("telegram/network/connection/TCPObfuscated");
-const input = require("input");
 const axios = require("axios");
-const { HttpsProxyAgent } = require("https-proxy-agent");
 const { normalizeJobUrl } = require("../utils/urlNormalizer");
 const { withLogContext } = require("../utils/logger");
 const os = require("os");
@@ -852,6 +846,10 @@ const startTelegramListener = async () => {
         return;
     }
 
+    const { TelegramClient } = require("telegram");
+    const { StringSession } = require("telegram/sessions");
+    const { NewMessage } = require("telegram/events");
+    const { ConnectionTCPObfuscated } = require("telegram/network/connection/TCPObfuscated");
     const lockAcquired = await acquireTelegramListenerLock();
     if (!lockAcquired) {
         console.log("[Telegram Lock] Another RoleNova instance owns the Telegram listener lock. This instance will not connect.");

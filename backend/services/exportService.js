@@ -1,4 +1,3 @@
-const ExcelJS = require('exceljs');
 const { launchBrowser } = require('./browserManager');
 const MatchedJob = require('../models/MatchedJob');
 const RejectedJob = require('../models/RejectedJob');
@@ -223,6 +222,7 @@ async function fetchJobsByScope(scope = 'all', filters = {}) {
  * Generates styled Excel spreadsheet Buffer using ExcelJS
  */
 async function generateExcelBuffer(jobs, scope = 'all') {
+    const ExcelJS = require('exceljs');
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'RoleNova Autonomous Job Platform';
     workbook.created = new Date();

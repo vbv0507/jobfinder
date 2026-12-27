@@ -6,9 +6,16 @@ const evaluationCache = new Map();
 
 const createCacheKey = (job, profile) => {
   const title = (job.title || job.role || "").trim().toLowerCase();
-  const description = (job.description || "").slice(0, 500).trim().toLowerCase();
+  const description = (job.description || "").slice(0, 4000).trim().toLowerCase();
   const experience = (job.experience || "").trim().toLowerCase();
   const profileFingerprint = [
+    job.jobId || job.applyLink || '',
+    job.location || '',
+    profile.graduationYear,
+    profile.yearsOfExperience,
+    ...(profile.preferredLocations || []),
+    ...(profile.preferredDomains || []),
+    ...(profile.excludedDomains || []),
     profile.profileVersion || "default",
     profile.strictRoleMatch ? "strict" : "standard",
     ...(profile.skills || []),
@@ -38,6 +45,8 @@ const getCachedEvaluation = (job, profile) => {
 
 const setCachedEvaluation = (job, profile, analysis, ttlMs = CACHE_TTL_MS) => {
   const key = createCacheKey(job, profile);
+  // Limit memory on small Render instances. Map iterates oldest entries first.
+  if (evaluationCache.size >= 1000) evaluationCache.delete(evaluationCache.keys().next().value);
   evaluationCache.set(key, {
     analysis,
     expiresAt: Date.now() + ttlMs,

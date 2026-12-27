@@ -1,6 +1,6 @@
+const { launchBrowser } = require('../../../browserManager');
 const BaseAdapter = require('../../BaseAdapter');
 const cheerio = require('cheerio');
-const { chromium } = require('playwright');
 
 const CAREER_JOB_PATH_PATTERN = /\/(?:job|jobs|career|careers|position|positions|opening|openings|role|roles)\/[^/#?]+/i;
 const NON_TITLE_TEXT = /^(read more|apply|apply now|view|view role|learn more|software engineering|business development|presales|product|human resource management)$/i;
@@ -21,21 +21,11 @@ const cleanText = (value = "") => value.replace(/\s+/g, " ").trim();
 
 const stripCategoryPrefix = (value = "") => cleanText(value).replace(CATEGORY_PREFIX_PATTERN, "").trim();
 
-const normalizeJobUrl = (value = "", baseUrl = "") => {
-  if (!value) return "";
-  if (value.startsWith("http")) return value;
-  try {
-    return new URL(value, baseUrl).toString();
-  } catch (e) {
-    return value;
-  }
-};
-
 const dedupeJobsByUrl = (jobs = [], baseUrl = "") => {
   const byUrl = new Map();
 
   jobs.forEach((job) => {
-    const normalizedUrl = normalizeJobUrl(job.url || job.applyLink || "", baseUrl);
+    const normalizedUrl = resolveUrl(job.url || job.applyLink || "", baseUrl);
     if (!normalizedUrl) return;
 
     const existing = byUrl.get(normalizedUrl);
@@ -96,10 +86,14 @@ class LightweightHtmlAdapter extends BaseAdapter {
         try { return new URL(absoluteUrl).pathname; } catch(e) { return href; }
       })();
 
-      const headingText = cleanText($(el).find("h1, h2, h3, h4, h5, h6").first().text());
+      // A "View role" link may sit beside its heading inside an article.
+      const article = $(el).closest("article");
+      const headingText = cleanText($(el).find("h1,h2,h3,h4,h5,h6").first().text() ||
+        article.find("h2,h3,h4").first().text());
       const anchorText = headingText || cleanText($(el).text());
-      const cardText = cleanText($(el).closest("article, section, li, .card, [class*='card'], [class*='job'], [class*='career'], div").text());
-      const title = extractTitleFromCard(anchorText, cardText);
+      if (!headingText && /open[- ]application/i.test(path)) return;
+      const cardText = cleanText(article.text() || $(el).closest("article, section, li, .card, [class*='card'], [class*='job'], [class*='career'], div").text());
+      const title = headingText || extractTitleFromCard(anchorText, cardText);
 
       if (!CAREER_JOB_PATH_PATTERN.test(path) || title.length <= 5 || NON_TITLE_TEXT.test(title)) return;
 
@@ -123,10 +117,7 @@ class LightweightHtmlAdapter extends BaseAdapter {
     try {
       const renderTimeoutMs = Number(this.company.scraperConfig?.renderTimeoutMs || process.env.RENDERED_PAGE_TIMEOUT_MS || 20000);
       const renderSettleMs = Number(this.company.scraperConfig?.renderSettleMs || process.env.RENDERED_PAGE_SETTLE_MS || 1200);
-      browser = await chromium.launch({
-        headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-blink-features=AutomationControlled']
-      });
+      browser = await launchBrowser();
       const page = await browser.newPage({
         userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36",
         viewport: { width: 1440, height: 1200 }
@@ -144,8 +135,20 @@ class LightweightHtmlAdapter extends BaseAdapter {
   async searchJobs() {
     const { data } = await this.fetch(this.company.careerUrl);
     let $ = cheerio.load(data);
+    // QuickCom opens a modal on the same URL for every role.
+    if (this.company.scraperConfig?.buttonCards) {
+      return $('button').filter((_, el) => cleanText($(el).text()) === 'Apply Now').toArray().map(el => {
+        const card = $(el).parents('div').filter((_, div) => $(div).find('h3').length === 1).first();
+        const title = cleanText(card.find('h3').text());
+        const details = card.parent().find('span').toArray().map(span => cleanText($(span).text()));
+        const location = details.find(value => /bangalore|bengaluru|noida|remote|india|bhopal|mumbai|delhi|gurugram|hyderabad|pune/i.test(value));
+        return this.normalizeJob({
+          title, location, jobId: title, url: this.company.careerUrl,
+          description: cleanText(card.parent().text()), employmentType: details[1],
+        });
+      }).filter(Boolean);
+    }
     const jobs = [];
-    let sourceUsed = 'custom';
     
     // 1. JSON-LD
     $("script[type='application/ld+json']").each((i, el) => {
@@ -155,7 +158,6 @@ class LightweightHtmlAdapter extends BaseAdapter {
             items.forEach(item => {
                 if (item["@type"] === "JobPosting") {
                     jobs.push({ title: item.title, url: item.url || this.company.careerUrl, source: 'custom_json_ld' });
-                    sourceUsed = 'json_ld';
                 }
             });
         } catch (e) {}
@@ -177,33 +179,14 @@ class LightweightHtmlAdapter extends BaseAdapter {
              for (let i = 0; i < titles.length; i++) {
                jobs.push({ title: titles[i][1], url: urls[i]?.[1] || this.company.careerUrl, source: 'nextjs' });
              }
-             sourceUsed = 'nextjs_hydration';
            }
          } catch(e) {}
       }
     }
 
-    // 3. Nuxt Hydration
-    if (jobs.length === 0) {
-      const nuxtMatch = rawHtml.match(/window\.__NUXT__\s*=\s*(.*);/);
-      if (nuxtMatch && nuxtMatch[1].includes('title')) {
-         sourceUsed = 'nuxt_hydration';
-         // We will fallback to generic scraper if it doesn't parse well, but let's record it
-      }
-    }
-
-    // 4. Apollo State
-    if (jobs.length === 0) {
-      const apolloMatch = rawHtml.match(/window\.__APOLLO_STATE__\s*=\s*(\{.*?\});/);
-      if (apolloMatch && apolloMatch[1].includes('title')) {
-        sourceUsed = 'apollo_state';
-      }
-    }
-
-    // 5. Traditional HTML Selectors
+    // 3. Traditional HTML selectors
     if (jobs.length === 0) {
       jobs.push(...this.extractTraditionalHtmlJobs($, 'custom_html'));
-      if (jobs.length > 0) sourceUsed = 'traditional_html';
     }
 
     if (jobs.length === 0 && looksLikeCareerPage($)) {
@@ -211,7 +194,6 @@ class LightweightHtmlAdapter extends BaseAdapter {
         const renderedHtml = await this.fetchRenderedHtml();
         $ = cheerio.load(renderedHtml);
         jobs.push(...this.extractTraditionalHtmlJobs($, 'rendered_html'));
-        if (jobs.length > 0) sourceUsed = 'rendered_html';
         this.trail = this.trail || [];
         this.trail.push({
           stage: 'Rendered DOM fallback',

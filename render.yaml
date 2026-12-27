@@ -1,6 +1,7 @@
 services:
   - type: web
     name: rolenova
+    branch: react-frontend
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile
@@ -17,7 +18,6 @@ services:
       # Set these in the Render dashboard (Secrets / Environment):
       # MONGO_URI, CLERK_SECRET_KEY, CLERK_PUBLISHABLE_KEY,
       # SYSTEM_INTERNAL_SECRET, AGENT_SECRET, FRONTEND_URL,
-      # GEMINI_API_KEY, GROQ_API_KEYS, OPENROUTER_API_KEY,
-      # CEREBRAS_API_KEY, DEEPSEEK_API_KEY, ZAI_API_KEY,
-      # LITELLM_BASE_URL, LITELLM_MASTER_KEY, EMAIL_USER, EMAIL_PASS, EMAIL_TO
+      # GEMINI_API_KEYS, GROQ_API_KEYS, GEMINI_MODEL, GROQ_MODEL,
+      # EMAIL_USER, EMAIL_PASS, EMAIL_TO
       # Do NOT set TELEGRAM_* on Render when GitHub Actions owns Telegram polling.

@@ -1,6 +1,6 @@
+const { launchBrowser } = require('./browserManager');
 const axios = require("axios");
 const cheerio = require("cheerio");
-const { chromium } = require("playwright");
 
 const MIN_DESCRIPTION_CHARS = Number(process.env.MIN_JOB_DESCRIPTION_CHARS || 240);
 const MIN_DESCRIPTION_WORDS = Number(process.env.MIN_JOB_DESCRIPTION_WORDS || 45);
@@ -139,10 +139,7 @@ const fetchRenderedJobDescription = async (applyLink) => {
   const pendingResponseParses = [];
 
   try {
-    browser = await chromium.launch({
-      headless: true,
-      args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-blink-features=AutomationControlled"],
-    });
+    browser = await launchBrowser();
     context = await browser.newContext({
       userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36",
       viewport: { width: 1440, height: 1200 },
@@ -199,7 +196,14 @@ const fetchJobDescription = async (applyLink) => {
   if (!applyLink || !/^https:\/\//i.test(applyLink)) return "";
 
   try {
-    const response = await axios.get(applyLink, {
+    const url = new URL(applyLink);
+    const workday = url.hostname.endsWith('.myworkdayjobs.com') &&
+      url.pathname.match(/^\/en-US\/([^/]+)\/job\/(.+)$/);
+    if (workday) {
+      const tenant = url.hostname.split('.')[0];
+      url.pathname = '/wday/cxs/' + tenant + '/' + workday[1] + '/job/' + workday[2];
+    }
+    const response = await axios.get(url.href, {
       timeout: Number(process.env.JOB_DESCRIPTION_FETCH_TIMEOUT_MS || 12000),
       maxContentLength: 2 * 1024 * 1024,
       headers: {
@@ -207,7 +211,9 @@ const fetchJobDescription = async (applyLink) => {
         "Accept-Language": "en-IN,en;q=0.9",
       },
     });
-    const staticDescription = extractDescriptionFromHtml(response.data);
+    const staticDescription = workday
+      ? cleanText(response.data?.jobPostingInfo?.jobDescription)
+      : extractDescriptionFromHtml(response.data);
     if (getDescriptionQuality({ description: staticDescription }).isUsable) {
       return staticDescription.slice(0, MAX_DESCRIPTION_CHARS);
     }

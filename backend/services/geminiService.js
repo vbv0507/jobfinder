@@ -1,63 +1,7 @@
-const { OpenAI } = require("openai");
-const axios = require("axios");
-const { GoogleGenerativeAI } = require("@google/generative-ai");
-const { classifyDomain } = require("../utils/domains");
-const { buildEvaluationPrompt, parseJsonResponse, analyzeError, validateAiResponse } = require("./aiHelpers");
-const { withLogContext } = require("../utils/logger");
-const EvaluationCacheService = require("./evaluationCacheService");
-
-// Initialize Gemini Client
-let geminiClient = null;
-if (process.env.GEMINI_API_KEY) {
-    try {
-        geminiClient = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    } catch (e) {
-        console.error("[AI Init] Failed to initialize Google Generative AI client:", e.message);
-    }
-}
-
-// Groq Key Pool configuration
-const getGroqKeys = () => {
-    const keys = [];
-    if (process.env.GROQ_API_KEYS) {
-        process.env.GROQ_API_KEYS.split(',').forEach(k => {
-            const trimmed = k.trim();
-            if (trimmed) keys.push(trimmed);
-        });
-    }
-    ['GROQ_API_KEY_1', 'GROQ_API_KEY_2', 'GROQ_API_KEY_3', 'GROQ_API_KEY_4', 'GROQ_API_KEY'].forEach(envName => {
-        if (process.env[envName] && !keys.includes(process.env[envName].trim())) {
-            keys.push(process.env[envName].trim());
-        }
-    });
-    return keys;
-};
-
-let groqKeyIndex = 0;
-const exhaustedGroqKeys = new Map(); // apiKey -> timestamp when exhausted
-
-const getNextGroqClient = () => {
-    const keys = getGroqKeys();
-    if (keys.length === 0) return null;
-    const now = Date.now();
-    
-    // Find next non-exhausted key (auto-reset after 30s)
-    for (let i = 0; i < keys.length; i++) {
-        const idx = (groqKeyIndex + i) % keys.length;
-        const key = keys[idx];
-        const exhaustedAt = exhaustedGroqKeys.get(key);
-        if (!exhaustedAt || (now - exhaustedAt > 30000)) {
-            if (exhaustedAt) exhaustedGroqKeys.delete(key);
-            groqKeyIndex = (idx + 1) % keys.length;
-            return {
-                client: new OpenAI({ apiKey: key, baseURL: "https://api.groq.com/openai/v1" }),
-                keyIndex: idx + 1,
-                apiKey: key
-            };
-        }
-    }
-    return null;
-};
+const { getProviders, generate } = require('./aiProviders');
+const { classifyDomain } = require('../utils/domains');
+const { buildEvaluationPrompt, parseJsonResponse, validateAiResponse } = require('./aiHelpers');
+const EvaluationCacheService = require('./evaluationCacheService');
 
 const getText = (job) =>
     [job.title, job.location, job.experience, job.description, job.employmentType]
@@ -194,337 +138,80 @@ const evaluateJobLocally = (job, profile, reasonPrefix = "AI unavailable") => {
     };
 };
 
-/**
- * Multi-Tier Resilient AI Evaluator
- * Tier 1: Gemini 2.5/3.6 Flash (~300ms, natively structured)
- * Tier 2: Groq Key Pool (qwen/qwen3.8-27b / openai/gpt-oss-120b)
- * Tier 3: OpenRouter Free Tier
- * Tier 4: LiteLLM ACA Proxy (if available)
- * Tier 5: Local Heuristic Evaluator
- */
-const evaluateJob = async (job, profile, aiState = {}) => {
+// Each key gets at most one attempt per job. Start with a different key next time.
+const nextKey = { gemini: 0, groq: 0 };
+const cooldown = new Map();
+
+async function evaluateJob(job, profile, aiState = {}) {
     const startTime = Date.now();
-    let fallbackCount = 0;
-    let failureReason = null;
-    let providerChain = [];
+    const providerChain = [];
     const attemptLogs = {};
-
-    if (!aiState.gemini) aiState.gemini = { available: true, requests: 0, success: 0, failed: 0 };
-    if (!aiState.groq) aiState.groq = { available: true, requests: 0, success: 0, failed: 0 };
-    if (!aiState.openrouter) aiState.openrouter = { available: true, requests: 0, success: 0, failed: 0 };
-    if (!aiState.litellm) aiState.litellm = { available: true, requests: 0, success: 0, failed: 0 };
-    if (!aiState.local) aiState.local = { requests: 0, success: 0, failed: 0 };
-
-    const MAX_CHARS = 4000;
-    let originalDescription = job.description || "";
-    let jobForPrompt = job;
-    if (originalDescription.length > MAX_CHARS) {
-        jobForPrompt = { 
-            ...job, 
-            description: originalDescription.substring(0, MAX_CHARS) + "\n\n...[TRUNCATED FOR LENGTH]..."
-        };
+    let fallbackCount = 0;
+    let failureReason = 'Cloud AI evaluation unavailable';
+    const providers = getProviders();
+    for (const { id, enabled, keys } of providers) {
+        aiState[id] ??= { available: true, requests: 0, success: 0, failed: 0 };
+        if (!enabled || !keys.length) aiState[id].reason = enabled ? 'No keys configured' : 'Disabled';
     }
-    const prompt = buildEvaluationPrompt(jobForPrompt, profile);
-    
+    aiState.local ??= { requests: 0, success: 0, failed: 0 };
+
     const cached = EvaluationCacheService.getCachedEvaluation(job, profile);
-    if (cached && typeof cached.score === "number") {
-        console.log(chalk.green(`[AI Cache] Hit for ${job.title || job.role} (Score: ${cached.score}/100)`));
-        return {
-            ...cached,
-            evaluationTimeMs: Date.now() - startTime,
-            provider: cached.provider || "memory-cache",
-            providerChain: ["MemoryCache"]
-        };
-    }
+    if (cached) return { ...cached, evaluationTimeMs: 0, providerChain: ['MemoryCache'] };
 
-    // ==========================================
-    // TIER 1: Google Gemini Flash (Primary)
-    // ==========================================
-    const isGeminiCoolingDown = aiState.gemini.cooldownUntil && (Date.now() < aiState.gemini.cooldownUntil);
-    if (aiState.gemini.available && !isGeminiCoolingDown && geminiClient && process.env.ENABLE_GEMINI !== "false") {
-        providerChain.push("Gemini");
-        aiState.gemini.requests++;
-        console.log("[AI] Evaluating with Google Gemini Flash...");
+    const prompt = buildEvaluationPrompt({ ...job, description: (job.description || '').slice(0, 4000) }, profile);
+    for (const provider of providers) {
+        const { id, name, keys, enabled, model } = provider;
+        const stats = aiState[id];
+        if (!enabled || !keys.length || stats.available === false) continue;
 
-        const geminiModels = [
-            "gemini-3.6-flash",
-            "gemini-flash-latest",
-            process.env.GEMINI_MODEL || "gemini-3.8-flash"
-        ];
+        const first = nextKey[id];
+        nextKey[id] = (first + 1) % keys.length;
+        for (let i = 0; i < keys.length; i++) {
+            const index = (first + i) % keys.length;
+            const key = keys[index];
+            if (cooldown.get(key) > Date.now()) continue;
 
-        for (const modelName of [...new Set(geminiModels)]) {
+            providerChain.push(name + '_Key_' + (index + 1));
+            stats.requests = (stats.requests || 0) + 1;
             try {
-                const model = geminiClient.getGenerativeModel({
-                    model: modelName,
-                    generationConfig: {
-                        temperature: 0.1,
-                        responseMimeType: "application/json"
-                    }
-                });
-
-                // 15 second per-call timeout
-                const generatePromise = model.generateContent(prompt);
-                const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Gemini timeout: exceeded 15s")), 15000));
-                const result = await Promise.race([generatePromise, timeoutPromise]);
-
-                const content = result.response.text();
-                let parsedResult = parseJsonResponse(content);
-                parsedResult = validateAiResponse(parsedResult, `Gemini (${modelName})`);
-
-                parsedResult.evaluatedBy = "Gemini";
-                parsedResult.provider = "gemini";
-                parsedResult.model = modelName;
-                parsedResult.jobDomain = parsedResult.jobDomain || classifyDomain(getText(job));
-                parsedResult.evaluationTimeMs = Date.now() - startTime;
-                parsedResult.fallbackCount = fallbackCount;
-                parsedResult.providerChain = providerChain;
-                parsedResult.attemptLogs = { ...attemptLogs, gemini: 'Success' };
-                parsedResult.verificationStatus = "verified";
-
-                aiState.gemini.success++;
-                EvaluationCacheService.setCachedEvaluation(job, profile, parsedResult);
-                return parsedResult;
-            } catch (error) {
-                console.warn(`[AI] Gemini model ${modelName} failed:`, error.message);
-                const errorAnalysis = analyzeError(error);
-                if (errorAnalysis.permanent) {
-                    aiState.gemini.available = false;
-                    aiState.gemini.reason = errorAnalysis.reason;
-                    break;
-                }
-                // If 429 rate limit or quota exceeded, set a 30s cooldown and fail over to Groq immediately
-                if (error.message && (error.message.includes("429") || error.status === 429)) {
-                    aiState.gemini.cooldownUntil = Date.now() + 30000;
-                    break;
-                }
-            }
-        }
-        fallbackCount++;
-        aiState.gemini.failed++;
-        attemptLogs.gemini = 'Failed';
-    }
-
-    // ==========================================
-    // TIER 2: Groq Key Pool (Secondary)
-    // ==========================================
-    if (aiState.groq.available && process.env.ENABLE_GROQ_FALLBACK !== "false") {
-        let groqSuccess = false;
-        let groqPoolEntry = getNextGroqClient();
-
-        while (groqPoolEntry && !groqSuccess) {
-            providerChain.push(`Groq_Key_${groqPoolEntry.keyIndex}`);
-            aiState.groq.requests++;
-            console.log(`[AI] Evaluating with Groq (Key #${groqPoolEntry.keyIndex})...`);
-
-            const groqModels = [
-                "openai/gpt-oss-120b",
-                process.env.GROQ_MODEL || "qwen/qwen3.8-27b",
-                "openai/gpt-oss-20b",
-                "groq/compound-mini",
-                "qwen/qwen3.6-27b"
-            ];
-
-            for (const modelName of groqModels) {
-                try {
-                    const response = await groqPoolEntry.client.chat.completions.create({
-                        model: modelName,
-                        messages: [
-                            { role: "system", content: "You are a strict job matching engine. Return only valid JSON." },
-                            { role: "user", content: prompt }
-                        ],
-                        temperature: 0.1,
-                        max_tokens: 500,
-                        response_format: { type: "json_object" }
-                    }, { timeout: 12000 });
-
-                    const content = response.choices?.[0]?.message?.content || "";
-                    let parsedResult = parseJsonResponse(content);
-                    parsedResult = validateAiResponse(parsedResult, `Groq (${modelName})`);
-
-                    parsedResult.evaluatedBy = "Groq";
-                    parsedResult.provider = "groq";
-                    parsedResult.model = modelName;
-                    parsedResult.jobDomain = parsedResult.jobDomain || classifyDomain(getText(job));
-                    parsedResult.evaluationTimeMs = Date.now() - startTime;
-                    parsedResult.fallbackCount = fallbackCount;
-                    parsedResult.providerChain = providerChain;
-                    parsedResult.attemptLogs = { ...attemptLogs, groq: 'Success' };
-                    parsedResult.verificationStatus = "verified";
-
-                    aiState.groq.success++;
-                    EvaluationCacheService.setCachedEvaluation(job, profile, parsedResult);
-                    return parsedResult;
-                } catch (error) {
-                    console.warn(`[AI] Groq (Key #${groqPoolEntry.keyIndex}, Model ${modelName}) failed:`, error.message);
-                    const errorAnalysis = analyzeError(error);
-                    if (errorAnalysis.permanent || error.status === 429) {
-                        exhaustedGroqKeys.set(groqPoolEntry.apiKey, Date.now());
-                        break; // Try next key in pool
-                    }
-                }
-            }
-
-            groqPoolEntry = getNextGroqClient();
-        }
-
-        if (!groqSuccess) {
-            fallbackCount++;
-            aiState.groq.failed++;
-            attemptLogs.groq = 'Failed';
-        }
-    }
-
-    // ==========================================
-    // TIER 3: OpenRouter Free Tier (Tertiary)
-    // ==========================================
-    if (aiState.openrouter.available && process.env.OPENROUTER_API_KEY && process.env.ENABLE_OPENROUTER_FALLBACK !== "false") {
-        providerChain.push("OpenRouter");
-        aiState.openrouter.requests++;
-        console.log("[AI] Evaluating with OpenRouter Free Tier...");
-
-        const orClient = new OpenAI({
-            apiKey: process.env.OPENROUTER_API_KEY,
-            baseURL: process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1"
-        });
-
-        const orModels = [
-            process.env.OPENROUTER_MODEL || "liquid/lfm-2.5-2.6b:free",
-            "nvidia/nemotron-3.5-lightning:free",
-            "cohere/north-mini-code:free",
-            "meta-llama/llama-3.3-70b-instruct:free"
-        ];
-
-        for (const modelName of orModels) {
-            try {
-                // Try completion; avoid json_object response_format if model returns 400
-                const requestPayload = {
-                    model: modelName,
-                    messages: [
-                        { role: "system", content: "You are a strict job matching engine. Return only valid JSON." },
-                        { role: "user", content: prompt }
-                    ],
-                    temperature: 0.1,
-                    max_tokens: 800
+                const text = await generate(provider, key, prompt, true);
+                const analysis = validateAiResponse(parseJsonResponse(text), name);
+                stats.success = (stats.success || 0) + 1;
+                stats.reason = null;
+                const result = {
+                    ...analysis, evaluatedBy: name, provider: id, model,
+                    jobDomain: analysis.jobDomain || classifyDomain(getText(job)),
+                    evaluationTimeMs: Date.now() - startTime, fallbackCount, providerChain,
+                    attemptLogs: { ...attemptLogs, [id]: 'Success' }, verificationStatus: 'verified',
                 };
-
-                let response;
-                try {
-                    response = await orClient.chat.completions.create({
-                        ...requestPayload,
-                        response_format: { type: "json_object" }
-                    }, { timeout: 12000 });
-                } catch (jsonFormatErr) {
-                    // If model rejects json_object response_format (400), try standard
-                    if (jsonFormatErr.status === 400 || (jsonFormatErr.message && jsonFormatErr.message.includes("400"))) {
-                        response = await orClient.chat.completions.create(requestPayload, { timeout: 12000 });
-                    } else {
-                        throw jsonFormatErr;
-                    }
-                }
-
-                const content = response.choices?.[0]?.message?.content || "";
-                let parsedResult = parseJsonResponse(content);
-                parsedResult = validateAiResponse(parsedResult, `OpenRouter (${modelName})`);
-
-                parsedResult.evaluatedBy = "OpenRouter";
-                parsedResult.provider = "openrouter";
-                parsedResult.model = modelName;
-                parsedResult.jobDomain = parsedResult.jobDomain || classifyDomain(getText(job));
-                parsedResult.evaluationTimeMs = Date.now() - startTime;
-                parsedResult.fallbackCount = fallbackCount;
-                parsedResult.providerChain = providerChain;
-                parsedResult.attemptLogs = { ...attemptLogs, openrouter: 'Success' };
-                parsedResult.verificationStatus = "verified";
-
-                aiState.openrouter.success++;
-                EvaluationCacheService.setCachedEvaluation(job, profile, parsedResult);
-                return parsedResult;
+                EvaluationCacheService.setCachedEvaluation(job, profile, result);
+                return result;
             } catch (error) {
-                console.warn(`[AI] OpenRouter (${modelName}) failed:`, error.message);
-                const errorAnalysis = analyzeError(error);
-                if (errorAnalysis.permanent) {
-                    aiState.openrouter.available = false;
-                    break;
-                }
+                stats.failed = (stats.failed || 0) + 1;
+                attemptLogs[id] = 'Failed';
+                failureReason = name + ': ' + (error.status || 'request or response error');
+                stats.reason = failureReason;
+                if ([401, 402, 403, 429].includes(error.status)) cooldown.set(key, Date.now() + 30000);
+                if (error.status === 404) break;
             }
         }
-        fallbackCount++;
-        aiState.openrouter.failed++;
-        attemptLogs.openrouter = 'Failed';
-    }
-
-    // ==========================================
-    // TIER 4: LiteLLM ACA Proxy (Quaternary)
-    // ==========================================
-    if (aiState.litellm.available && process.env.LITELLM_BASE_URL) {
-        providerChain.push("LiteLLM_Proxy");
-        aiState.litellm.requests++;
-        try {
-            const litellmClient = new OpenAI({
-                apiKey: process.env.LITELLM_MASTER_KEY || "dummy-key",
-                baseURL: process.env.LITELLM_BASE_URL
-            });
-            const response = await litellmClient.chat.completions.create({
-                model: "job-scorer",
-                messages: [
-                    { role: "system", content: "You are a strict job matching engine. Return only valid JSON." },
-                    { role: "user", content: prompt }
-                ],
-                temperature: 0.1,
-                max_tokens: 800,
-                response_format: { type: "json_object" }
-            }, { timeout: 10000 });
-
-            const content = response.choices?.[0]?.message?.content || "";
-            let parsedResult = parseJsonResponse(content);
-            parsedResult = validateAiResponse(parsedResult, "LiteLLM");
-
-            parsedResult.evaluatedBy = "LiteLLM";
-            parsedResult.provider = "litellm";
-            parsedResult.model = response.model || "job-scorer";
-            parsedResult.jobDomain = parsedResult.jobDomain || classifyDomain(getText(job));
-            parsedResult.evaluationTimeMs = Date.now() - startTime;
-            parsedResult.fallbackCount = fallbackCount;
-            parsedResult.providerChain = providerChain;
-            parsedResult.attemptLogs = { ...attemptLogs, litellm: 'Success' };
-            parsedResult.verificationStatus = "verified";
-
-            aiState.litellm.success++;
-            EvaluationCacheService.setCachedEvaluation(job, profile, parsedResult);
-            return parsedResult;
-        } catch (error) {
-            console.warn("[AI] LiteLLM Proxy failed:", error.message);
+        if (attemptLogs[id]) {
             fallbackCount++;
-            aiState.litellm.failed++;
-            attemptLogs.litellm = 'Failed';
+            aiState[id + 'Fallbacks'] = (aiState[id + 'Fallbacks'] || 0) + 1;
         }
     }
 
-    // ==========================================
-    // TIER 5: Local Heuristic Evaluator (Safety Net)
-    // ==========================================
-    if (process.env.ENABLE_LOCAL_MATCH_FALLBACK !== "false" && (!aiState.local || !aiState.local.disabled)) {
-        providerChain.push("Local");
+    if (process.env.ENABLE_LOCAL_MATCH_FALLBACK !== 'false' && !aiState.local.disabled) {
+        const result = evaluateJobLocally(job, profile, failureReason);
         aiState.local.requests++;
         aiState.local.success++;
-        fallbackCount++;
-        console.log("[AI] Using Local Heuristic Evaluator...");
-
-        return await withLogContext({ provider: "Local Heuristic" }, async () => {
-            const localResult = evaluateJobLocally(
-                job,
-                profile,
-                failureReason || "Cloud AI evaluation unavailable",
-            );
-            localResult.evaluationMetrics.durationMs = Date.now() - startTime;
-            localResult.evaluationMetrics.fallbackCount = fallbackCount;
-            localResult.evaluationTimeMs = Date.now() - startTime;
-            localResult.fallbackCount = fallbackCount;
-            localResult.fallbackReason = failureReason || "Cloud AI evaluation unavailable";
-            localResult.providerChain = providerChain;
-            localResult.attemptLogs = { ...attemptLogs, local: 'Success' };
-            return localResult;
-        });
+        result.evaluationMetrics.durationMs = Date.now() - startTime;
+        result.evaluationMetrics.fallbackCount = fallbackCount + 1;
+        return {
+            ...result, evaluationTimeMs: result.evaluationMetrics.durationMs,
+            fallbackCount: fallbackCount + 1, providerChain: [...providerChain, 'Local'],
+            attemptLogs: { ...attemptLogs, local: 'Success' },
+        };
     }
 
     return {

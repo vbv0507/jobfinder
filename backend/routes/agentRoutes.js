@@ -345,7 +345,6 @@ router.get('/llm/status', (req, res) => {
             providers: {
                 gemini: pipelineState.geminiStatus || 'Unknown',
                 groq: pipelineState.groqStatus || 'Unknown',
-                openrouter: pipelineState.openrouterStatus || 'Unknown',
                 local: 'Ready'
             }
         });

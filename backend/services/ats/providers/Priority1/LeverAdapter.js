@@ -20,7 +20,7 @@ class LeverAdapter extends BaseAdapter {
     let url = this.company.scraperConfig?.apiUrl;
     const board = this.company.scraperConfig?.boardToken || this.company.scraperConfig?.board;
     const method = this.company.scraperConfig?.apiMethod || 'GET';
-    let headers = this.company.scraperConfig?.apiHeaders ? Object.fromEntries(this.company.scraperConfig.apiHeaders) : {};
+    const headers = this.company.scraperConfig?.apiHeaders;
     const data = this.company.scraperConfig?.apiPayload || null;
     
     if (!url && board) {
@@ -37,8 +37,10 @@ class LeverAdapter extends BaseAdapter {
     }
 
     const response = await this.fetch(url, { method, headers, data });
-    const jobsFromApi = Array.isArray(response.data) ? response.data : [];
+    if (!Array.isArray(response.data)) throw new Error('Invalid Lever jobs response');
+    const jobsFromApi = response.data;
 
+    this.completeBoard = !new URL(url).searchParams.has('limit');
     return jobsFromApi.map(item => {
       const lists = (item.lists || []).map(l => `${l.text || ""} ${l.content || ""}`).join(" ");
 

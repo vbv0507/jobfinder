@@ -100,7 +100,6 @@
                 <div class="text-center py-10 text-gray-500">
                     <i class="fas fa-satellite-dish text-4xl mb-3 text-gray-600 animate-pulse"></i>
                     <p class="text-sm font-medium text-gray-400">Ready to test LLM endpoints</p>
-                    <p class="text-xs text-gray-500 mt-1">Click "Ping All LLMs" to verify connectivity and API credits for Gemini, Groq, Cerebras, OpenRouter & more.</p>
                 </div>
             </div>
 
@@ -240,11 +239,6 @@
     function getProviderIcon(id) {
         if (id.includes('gemini')) return 'fab fa-google text-blue-400';
         if (id.includes('groq')) return 'fas fa-bolt text-orange-400';
-        if (id.includes('cerebras')) return 'fas fa-microchip text-rose-400';
-        if (id.includes('openrouter')) return 'fas fa-network-wired text-purple-400';
-        if (id.includes('deepseek')) return 'fas fa-compass text-cyan-400';
-        if (id.includes('zai')) return 'fas fa-cube text-emerald-400';
-        if (id.includes('litellm')) return 'fas fa-server text-teal-400';
         return 'fas fa-brain text-indigo-400';
     }
 

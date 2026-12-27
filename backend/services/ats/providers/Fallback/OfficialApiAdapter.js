@@ -21,7 +21,7 @@ class OfficialApiAdapter extends BaseAdapter {
     const { data } = await this.fetch(config.apiUrl, { params: config.params || {} });
     const jobsFromApi = this.getValue(data, config.listPath);
 
-    if (!Array.isArray(jobsFromApi)) return [];
+    if (!Array.isArray(jobsFromApi)) throw new Error('Missing jobs list at ' + config.listPath);
 
     return jobsFromApi.map(item => {
       const fields = config.fields || {};
@@ -34,7 +34,7 @@ class OfficialApiAdapter extends BaseAdapter {
 
       return this.normalizeJob({
         title: this.getValue(item, fields.title),
-        location: this.getValue(item, fields.location),
+        location: [this.getValue(item, fields.location), this.getValue(item, fields.country)].filter(Boolean).join(', '),
         jobId: this.getValue(item, fields.jobId),
         experience: this.getValue(item, fields.experience),
         description: [

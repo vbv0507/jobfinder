@@ -9,7 +9,6 @@ const validateConfig = () => {
         'TELEGRAM_SESSION',
         'TELEGRAM_API_ID',
         'TELEGRAM_API_HASH',
-        'GROQ_API_KEY',
         'CRON_ENABLED',
         'EMAIL_USER',
         'EMAIL_PASS',

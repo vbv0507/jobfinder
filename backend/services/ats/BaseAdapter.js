@@ -92,8 +92,6 @@ class BaseAdapter {
       
       if (result.source && result.source.includes('axios')) {
           pipelineState.axiosSuccessCount++;
-      } else if (result.source && (result.source.includes('puppeteer') || result.source.includes('playwright'))) {
-          pipelineState.puppeteerFallbackCount++;
       }
       if (config.headers) {
           pipelineState.headerSanitizedCount++;

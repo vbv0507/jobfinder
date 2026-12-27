@@ -45,9 +45,6 @@ async function runRawQueuePipeline(options = {}) {
         geminiFallbacks: 0,
         groq: { requests: 0, success: 0, failed: 0, available: true },
         groqFallbacks: 0,
-        openrouter: { requests: 0, success: 0, failed: 0, available: true },
-        openrouterFallbacks: 0,
-        litellm: { requests: 0, success: 0, failed: 0, available: true },
         local: { requests: 0, success: 0, failed: 0, available: true }
     };
 

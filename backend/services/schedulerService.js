@@ -228,8 +228,6 @@ const verifyLocalJobs = async () => {
             const aiState = { 
                 gemini: { available: true, requests: 0, success: 0, failed: 0 }, 
                 groq: { available: true, requests: 0, success: 0, failed: 0 },
-                openrouter: { available: true, requests: 0, success: 0, failed: 0 },
-                litellm: { available: true, requests: 0, success: 0, failed: 0 },
                 local: { disabled: true },
                 calls: 0
             };
@@ -430,8 +428,6 @@ const reEvaluateSingleJob = async (jobId) => {
     const aiState = {
         gemini:      { available: true, requests: 0, success: 0, failed: 0 },
         groq:        { available: true, requests: 0, success: 0, failed: 0 },
-        openrouter:  { available: true, requests: 0, success: 0, failed: 0 },
-        litellm:     { available: true, requests: 0, success: 0, failed: 0 },
         local:       { disabled: true },
         calls: 0
     };

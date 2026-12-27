@@ -42,8 +42,6 @@ async function reEvaluateLocalJobs() {
     const aiState = {
         gemini: { available: true, requests: 0, success: 0, failed: 0 },
         groq: { available: true, requests: 0, success: 0, failed: 0 },
-        openrouter: { available: true, requests: 0, success: 0, failed: 0 },
-        litellm: { available: false },
         local: { disabled: true },
         calls: 0
     };
@@ -150,7 +148,6 @@ async function reEvaluateLocalJobs() {
     console.log(chalk.white(`• Failed: `) + chalk.red(stats.failed));
     console.log(chalk.white(`• Gemini Calls: `) + chalk.magenta(`${aiState.gemini.success}/${aiState.gemini.requests}`));
     console.log(chalk.white(`• Groq Calls: `) + chalk.magenta(`${aiState.groq.success}/${aiState.groq.requests}`));
-    console.log(chalk.white(`• OpenRouter Calls: `) + chalk.magenta(`${aiState.openrouter.success}/${aiState.openrouter.requests}`));
     console.log(chalk.bold.cyan('================================================\n'));
 
     await mongoose.connection.close();

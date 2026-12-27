@@ -33,8 +33,10 @@ class AshbyAdapter extends BaseAdapter {
     }
 
     const { data } = await this.fetch(url);
-    const jobsFromApi = data?.jobs || [];
+    if (!Array.isArray(data?.jobs)) throw new Error('Invalid Ashby jobs response');
+    const jobsFromApi = data.jobs.filter(job => job.isListed !== false);
 
+    this.completeBoard = true;
     return jobsFromApi.map(item => {
       const secLocs = Array.isArray(item.secondaryLocations) 
         ? item.secondaryLocations.map(l => typeof l === 'string' ? l : l.location).filter(Boolean).join(", ")
@@ -45,7 +47,7 @@ class AshbyAdapter extends BaseAdapter {
         title: item.title,
         location,
         jobId: item.id?.toString(),
-        description: [item.department, item.employmentType, location].filter(Boolean).join(" "),
+        description: item.descriptionPlain || [item.department, item.employmentType, location].filter(Boolean).join(" "),
         employmentType: item.employmentType || "Full-Time",
         url: item.jobUrl || item.applyUrl,
         postedAt: normalizeDate(item.publishedAt),

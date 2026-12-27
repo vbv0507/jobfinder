@@ -1,3 +1,4 @@
+const { hasAllowedExperience } = require('./validationService');
 const { evaluateJob } = require("../geminiService");
 const CandidateProfile = require("../../models/CandidateProfile");
 const fallbackProfile = require("../../profile");
@@ -161,38 +162,28 @@ const runEvaluationPipeline = async (job, profile, aiState) => {
     };
   }
 
+  // Workday listings may only contain a title until the detail page is loaded.
+  if (descriptionResult.enriched) {
+    const experience = hasAllowedExperience(job);
+    if (!experience.passed) return { skipped: true, reason: experience.reason, descriptionUpdated: true };
+  }
+
   aiState.calls++;
   
   const analysis = await evaluateJob(job, profile, aiState);
 
-  pipelineState.geminiStatus = aiState.gemini.available ? "Working" : "Unavailable";
-  pipelineState.geminiReason = aiState.gemini.reason;
-  pipelineState.geminiRequests = aiState.gemini.requests || 0;
-  pipelineState.geminiSuccess = aiState.gemini.success || 0;
-  pipelineState.geminiFailed = aiState.gemini.failed || 0;
-  pipelineState.geminiFallbacks = aiState.geminiFallbacks || 0;
-  pipelineState.geminiDisabledAt = aiState.gemini.disabledAt;
-  
-  pipelineState.groqStatus = aiState.groq.available ? "Working" : "Unavailable";
-  pipelineState.groqReason = aiState.groq.reason;
-  pipelineState.groqRequests = aiState.groq.requests || 0;
-  pipelineState.groqSuccess = aiState.groq.success || 0;
-  pipelineState.groqFailed = aiState.groq.failed || 0;
-  pipelineState.groqFallbacks = aiState.groqFallbacks || 0;
-  pipelineState.groqDisabledAt = aiState.groq.disabledAt;
-  
+  for (const id of ['gemini', 'groq']) {
+    const stats = aiState[id];
+    const unavailable = stats.available === false || stats.reason;
+    pipelineState[id + 'Status'] = unavailable ? 'Unavailable' : (stats.success ? 'Working' : 'Ready');
+    pipelineState[id + 'Reason'] = stats.reason;
+    pipelineState[id + 'Requests'] = stats.requests || 0;
+    pipelineState[id + 'Success'] = stats.success || 0;
+    pipelineState[id + 'Failed'] = stats.failed || 0;
+    pipelineState[id + 'Fallbacks'] = aiState[id + 'Fallbacks'] || 0;
+    pipelineState[id + 'DisabledAt'] = stats.disabledAt;
+  }
 
-
-
-  if (!aiState.openrouter) aiState.openrouter = { available: true };
-  pipelineState.openrouterStatus = aiState.openrouter.available ? "Working" : "Unavailable";
-  pipelineState.openrouterReason = aiState.openrouter.reason;
-  pipelineState.openrouterRequests = aiState.openrouter.requests || 0;
-  pipelineState.openrouterSuccess = aiState.openrouter.success || 0;
-  pipelineState.openrouterFailed = aiState.openrouter.failed || 0;
-  pipelineState.openrouterFallbacks = aiState.openrouterFallbacks || 0;
-  pipelineState.openrouterDisabledAt = aiState.openrouter.disabledAt;
-  
   pipelineState.localRequests = aiState.local?.requests || 0;
   pipelineState.localSuccess = aiState.local?.success || 0;
   pipelineState.localFailed = aiState.local?.failed || 0;

@@ -16,6 +16,13 @@ describe("evaluationCacheService", () => {
     expect(getCachedEvaluation(job, profile)).toEqual(analysis);
   });
 
+  it("keeps different postings and locations separate", () => {
+    const job = { title: "Developer", jobId: "1", location: "Pune" };
+    setCachedEvaluation(job, {}, { score: 91 });
+    expect(getCachedEvaluation({ ...job, jobId: "2" }, {})).toBeNull();
+    expect(getCachedEvaluation({ ...job, location: "Remote" }, {})).toBeNull();
+  });
+
   it("expires cached results after their TTL", () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2026-01-01T00:00:00Z"));

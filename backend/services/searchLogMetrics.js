@@ -36,10 +36,6 @@ const SUM_FIELDS = [
     "groqSuccess",
     "groqFailed",
     "groqFallbacks",
-    "zaiCount",
-    "zaiSuccess",
-    "zaiFailed",
-    "zaiFallbacks",
     "localCount",
     "localSuccess"
 ];

@@ -1,4 +1,3 @@
-const cron = require("node-cron");
 const chalk = require("chalk");
 const { withLogContext } = require("../utils/logger");
 
@@ -150,10 +149,6 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
       groqSuccess: 0,
       groqFailed: 0,
       groqFallbacks: 0,
-      zaiCount: 0,
-      zaiSuccess: 0,
-      zaiFailed: 0,
-      zaiFallbacks: 0,
       localCount: 0,
       localSuccess: 0,
       axiosSuccessCount: 0,
@@ -176,9 +171,6 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
   const aiState = {
     gemini: { available: true, reason: null, disabledAt: null, requests: 0, success: 0, failed: 0 },
     groq: { available: true, reason: null, disabledAt: null, requests: 0, success: 0, failed: 0 },
-    openrouter: { available: true, reason: null, disabledAt: null, requests: 0, success: 0, failed: 0 },
-    litellm: { available: true, reason: null, disabledAt: null, requests: 0, success: 0, failed: 0 },
-    zai: { available: true, reason: null, disabledAt: null, requests: 0, success: 0, failed: 0 },
     local: { requests: 0, success: 0, failed: 0 },
     calls: 0
   };
@@ -195,18 +187,6 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
   pipelineState.groqFallbacks = 0;
   pipelineState.groqDisabledAt = null;
 
-  pipelineState.openrouterStatus = "Ready";
-  pipelineState.openrouterReason = null;
-  pipelineState.openrouterRequests = 0;
-  pipelineState.openrouterFallbacks = 0;
-  pipelineState.openrouterDisabledAt = null;
-  
-  pipelineState.zaiStatus = "Ready";
-  pipelineState.zaiReason = null;
-  pipelineState.zaiRequests = 0;
-  pipelineState.zaiFallbacks = 0;
-  pipelineState.zaiDisabledAt = null;
-  
   pipelineState.localRequests = 0;
 
   pipelineState.running = true;
@@ -264,9 +244,10 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
     stats.companiesScanned = companiesToScrape.length;
     pipelineState.cachedCompanies = stats.cachedCompanies;
 
-    // High-Performance Parallel Scraping Engine (8 concurrent worker pool)
     const { default: pLimit } = await import('p-limit');
-    const limit = pLimit(8);
+    // Keep manual runs small on Render. Scheduled workers can opt into more parallelism.
+    const concurrency = Number(process.env.SCRAPE_CONCURRENCY) || 2;
+    const limit = pLimit(Math.max(1, Math.min(8, Math.floor(concurrency))));
 
     let completedCompanies = 0;
     stats.workersFailed = 0;
@@ -334,6 +315,7 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
       let jobs = [];
       let droppedJobs = [];
       let validJobs = [];
+      let completeBoard = false;
       
       let maxAttempts = 2; // For auto-discovery retry
       
@@ -347,27 +329,22 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
 
             let activeAdapter = adapter;
 
-            const runAdapterSearch = async (activeAdapter) => {
-              const searchPromise = activeAdapter.searchJobs();
-              const timeoutPromise = new Promise((_, reject) => {
-                const interval = setInterval(() => {
-                  if (pipelineState.cancelRequested) {
-                    clearInterval(interval);
-                    reject(new Error("Pipeline cancelled by user"));
-                  }
+            const runAdapterSearch = async (source) => {
+              let interval, timeout;
+              const stop = new Promise((_, reject) => {
+                interval = setInterval(() => {
+                  if (pipelineState.cancelRequested) reject(new Error("Pipeline cancelled by user"));
                 }, 1000);
-
-                setTimeout(() => {
-                  clearInterval(interval);
-                  reject(new Error("Scraper timeout: Exceeded 4 minutes"));
-                }, 4 * 60 * 1000);
-
-                searchPromise.finally(() => clearInterval(interval)).catch(() => {});
+                timeout = setTimeout(() => reject(new Error("Scraper timeout: Exceeded 4 minutes")), 240000);
               });
-
-              return Promise.race([searchPromise, timeoutPromise]);
+              try {
+                return await Promise.race([source.searchJobs(), stop]);
+              } finally {
+                clearInterval(interval);
+                clearTimeout(timeout);
+              }
             };
-            
+
             jobs = await runAdapterSearch(adapter);
             
             // Append scraper internal trail if present
@@ -375,7 +352,7 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
                 adapter.trail.forEach(t => logEvent(t.stage, t.severity, t.message, t.httpCode, t.durationMs));
             }
             
-            const isAuthoritativeApi = ["GreenhouseAdapter", "OfficialApiAdapter", "LeverAdapter", "SmartRecruitersAdapter", "WorkdayAdapter", "WorkdayCsrfAdapter"].includes(adapter.constructor?.name);
+            const isAuthoritativeApi = ["GreenhouseAdapter", "OfficialApiAdapter", "LeverAdapter", "SmartRecruitersAdapter", "WorkdayAdapter", "AshbyAdapter", "AmazonAdapter"].includes(adapter.constructor?.name);
             
             if (jobs.length === 0 && !isAuthoritativeApi && !(adapter instanceof LightweightHtmlAdapter)) {
               logEvent("Recovery", "WARN", "Zero jobs from primary adapter; trying universal rendered fallback");
@@ -411,17 +388,22 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
             companyMetrics.jobsScraped = jobs.length;
             companyMetrics.jobsParsed = jobs.length;
             
+            // Absence only proves closure on a complete, unfiltered board.
+            completeBoard = activeAdapter === adapter && adapter.completeBoard === true && !adapter.droppedJobs.length;
             droppedJobs = activeAdapter.droppedJobs || [];
-            companyMetrics.jobsValidated = jobs.length;
-
             validJobs = applyJobFilters(jobs, company, droppedJobs);
+            companyMetrics.jobsValidated = validJobs.length;
             
             droppedJobs.forEach(dj => {
                 logEvent("Validation", "WARN", `Rejected: ${dj.jobTitle} -> ${dj.reason}`);
             });
             logEvent("Validation", "SUCCESS", `Passed validation: ${validJobs.length} jobs`);
             
-            companyStatus = "success";
+            if (activeAdapter.warning) {
+              companyStatus = "partial";
+              companyErrorMsg = activeAdapter.warning;
+              logEvent("Scraping", "WARN", companyErrorMsg);
+            }
             break; // Success, break retry loop
           } catch (error) {
               if (error.trail) {
@@ -451,8 +433,7 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
                           console.log(chalk.red(`[Self-Healing] Auto-discovery failed for ${company.name}. Dedicated parser required. No fallback allowed.`));
                           error.type = 'INVALID_ENDPOINT';
                           error.discoveryReason = discovery.reason;
-                          attempt = maxAttempts; // Force exit
-                          break;
+                          attempt = maxAttempts;
                       } else {
                           console.log(chalk.red(`[Self-Healing] Auto-discovery failed for ${company.name}. Falling back to Universal Parser.`));
                           error.discoveryReason = discovery.reason;
@@ -487,6 +468,8 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
                  else if (errStr.includes('404') || errStr.includes('not found')) finalErrorType = 'INVALID_ENDPOINT';
               }
               
+              if (finalErrorType === '429') finalErrorType = 'RATE_LIMITED';
+              if (finalErrorType === '403') finalErrorType = 'BLOCKED';
               if (finalErrorType === '404' || finalErrorType === '410' || finalErrorType === 'PARSER_OUTDATED') finalErrorType = 'INVALID_ENDPOINT';
               
               companyStatus = "failed";
@@ -682,14 +665,14 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
             }); // End of job withLogContext
           }
 
-          if (companyErrors > 0 && validJobs.length > 0) {
-            companyStatus = "partial";
-            companyErrorMsg = `${companyErrors} jobs failed analysis`;
-            stats.partialCompanies = (stats.partialCompanies || 0) + 1;
-          } else if (companyErrors > 0 && validJobs.length === 0) {
+          if (companyErrors > 0 && companyErrors === validJobs.length) {
             companyStatus = "failed";
-            companyErrorMsg = `All jobs failed analysis`;
+            companyErrorMsg = "All jobs failed analysis";
             stats.failedCompanies++;
+          } else if (companyErrors || companyStatus === "partial") {
+            companyStatus = "partial";
+            if (companyErrors) companyErrorMsg = `${companyErrors} jobs failed analysis`;
+            stats.partialCompanies = (stats.partialCompanies || 0) + 1;
           } else {
             stats.successfulCompanies++;
           }
@@ -707,8 +690,12 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
           // Closed Job Detection
           if (validJobs.length > 0) {
               stats.companiesWithJobs++;
+          } else {
+              stats.companiesWithoutJobs++;
+          }
+          if (completeBoard && jobs.length && !pipelineState.cancelRequested) {
               const crypto = require("crypto");
-              const activeJobIds = validJobs.map(j => {
+              const activeJobIds = jobs.map(j => {
                   let jId = j.jobId;
                   if (!jId || jId === "unknown") jId = crypto.createHash("md5").update(j.applyLink || "").digest("hex");
                   return jId;
@@ -727,13 +714,13 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
                       stats.jobsArchived += archiveResult.modifiedCount;
                   }
               }
-          } else {
-              stats.companiesWithoutJobs++;
           }
       } // End if not failed
         
-      company.lastSuccess = new Date();
-      company.successRuns = (company.successRuns || 0) + 1;
+      if (companyStatus !== 'failed') {
+        company.lastSuccess = new Date();
+        company.successRuns = (company.successRuns || 0) + 1;
+      }
       company.retryCount = stats.retrySuccess; 
       company.jobsSaved += companyJobsSaved;
       company.jobsEvaluated += companyAiEvaluated;
@@ -906,19 +893,6 @@ const runSearch = async (triggerSource = "Unknown", forceRefresh = false) => {
     stats.groqFailed = aiState.groq.failed || 0;
     stats.groqFallbacks = aiState.groqFallbacks || 0;
 
-    stats.openrouterCount = aiState.openrouter?.requests || 0;
-    stats.openrouterSuccess = aiState.openrouter?.success || 0;
-    stats.openrouterFailed = aiState.openrouter?.failed || 0;
-    
-    stats.litellmCount = aiState.litellm?.requests || 0;
-    stats.litellmSuccess = aiState.litellm?.success || 0;
-    stats.litellmFailed = aiState.litellm?.failed || 0;
-    
-    stats.zaiCount = aiState.zai.requests || 0;
-    stats.zaiSuccess = aiState.zai.success || 0;
-    stats.zaiFailed = aiState.zai.failed || 0;
-    stats.zaiFallbacks = aiState.zaiFallbacks || 0;
-    
     stats.localCount = aiState.local.requests || 0;
     stats.localSuccess = aiState.local.success || 0;
     

@@ -4,17 +4,12 @@ import { apiFetch } from '../lib/api';
 function getProviderIcon(id = '') {
   if (id.includes('gemini')) return 'fab fa-google text-info';
   if (id.includes('groq')) return 'fas fa-bolt text-warning';
-  if (id.includes('cerebras')) return 'fas fa-microchip text-error';
-  if (id.includes('openrouter')) return 'fas fa-network-wired text-primary';
-  if (id.includes('deepseek')) return 'fas fa-compass text-info';
-  if (id.includes('zai')) return 'fas fa-cube text-success';
-  if (id.includes('litellm')) return 'fas fa-server text-primary';
   return 'fas fa-brain text-primary';
 }
 
 function getStatusBadge(item) {
   if (!item.configured) return { text: 'Not Configured', cls: 'bg-surfaceHover text-textMuted border-border' };
-  if (item.status === 'healthy') return { text: 'Active & Credits Available', cls: 'bg-[#eaf5ee] text-success border-border' };
+  if (item.status === 'healthy') return { text: 'Connected', cls: 'bg-[#eaf5ee] text-success border-border' };
   if (item.status === 'quota_exceeded') return { text: 'Quota Exhausted / Rate Limit', cls: 'bg-[#fbefef] text-error border-border' };
   if (item.status === 'invalid_key') return { text: 'Invalid Key / 401', cls: 'bg-[#fbf3e2] text-warning border-border' };
   if (item.status) return { text: `Unavailable (${item.status})`, cls: 'bg-[#fbefef] text-error border-border' };
@@ -84,8 +79,7 @@ export default function LlmTesterModal({ open, initialProviderId = null, onClose
         body: { provider: id, prompt },
       });
       if (res?.success && res.results?.[0]) {
-        const result = res.results[0];
-        setItems((prev) => prev.map((item) => (item.id === id ? result : item)));
+        setItems((prev) => prev.flatMap((item) => item.id === id ? res.results : [item]));
         setLastTested(`Last tested: ${new Date().toLocaleTimeString()}`);
       }
     } catch (err) {
@@ -112,10 +106,10 @@ export default function LlmTesterModal({ open, initialProviderId = null, onClose
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-textMain flex items-center gap-2">
-                  LLM API Health &amp; Credit Tester
+                  AI connection test
                   {pinging && <span className="text-xs px-2 py-0.5 rounded bg-[#e9f2ec] text-primary">Pinging...</span>}
                 </h2>
-                <p className="text-xs text-textMuted">Ping AI models live to check connection, speed &amp; API credits</p>
+                <p className="text-xs text-textMuted">Test each configured key and measure response time</p>
               </div>
             </div>
             <button type="button" onClick={onClose} className="text-textMuted hover:text-textMain p-2 rounded-md hover:bg-surfaceHover">
@@ -148,7 +142,7 @@ export default function LlmTesterModal({ open, initialProviderId = null, onClose
                 <span className="font-semibold text-textMain">{configured}</span>
               </div>
               <div className="bg-surface border border-border rounded-md p-2.5 flex justify-between">
-                <span className="text-success">Credits Ready</span>
+                <span className="text-success">Connected</span>
                 <span className="font-semibold text-success">{healthy}</span>
               </div>
               <div className="bg-surface border border-border rounded-md p-2.5 flex justify-between">

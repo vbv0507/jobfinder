@@ -1,20 +1,4 @@
-const { chromium } = require('playwright-extra');
-const stealth = require('puppeteer-extra-plugin-stealth')();
-chromium.use(stealth);
-
-const LEAN_CHROME_ARGS = [
-  '--no-sandbox',
-  '--disable-setuid-sandbox',
-  '--disable-blink-features=AutomationControlled',
-  '--disable-dev-shm-usage',
-  '--disable-gpu',
-  '--disable-software-rasterizer',
-  '--no-zygote',
-  '--single-process',
-  '--disable-extensions',
-  '--disable-background-networking',
-  '--js-flags=--max-old-space-size=128'
-];
+const { launchBrowser } = require('../browserManager');
 
 class NetworkInterceptor {
   static sanitizeHeaders(rawHeaders) {
@@ -53,7 +37,7 @@ class NetworkInterceptor {
 
     try {
       trail.push({ stage: "Network Interception", severity: "INFO", message: `Launching headless browser for ${url}` });
-      browser = await chromium.launch({ headless: true, args: LEAN_CHROME_ARGS });
+      browser = await launchBrowser();
       context = await browser.newContext({
          userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
       });

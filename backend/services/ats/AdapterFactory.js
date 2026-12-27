@@ -2,13 +2,11 @@ const GreenhouseAdapter = require('./providers/Priority1/GreenhouseAdapter');
 const LeverAdapter = require('./providers/Priority1/LeverAdapter');
 const AshbyAdapter = require('./providers/Priority1/AshbyAdapter');
 const WorkdayAdapter = require('./providers/Priority1/WorkdayAdapter');
-const WorkdayCsrfAdapter = require('./providers/Priority1/WorkdayCsrfAdapter');
 const SmartRecruitersAdapter = require('./providers/Priority1/SmartRecruitersAdapter');
-const NetflixAdapter = require('./providers/Priority1/NetflixAdapter');
 const AmazonAdapter = require('./providers/Priority1/AmazonAdapter');
 const EightfoldAdapter = require('./providers/Priority1/EightfoldAdapter');
-const AdpAdapter = require('./providers/Priority1/AdpAdapter');
-const InfineonAdapter = require('./providers/Priority1/InfineonAdapter');
+const PositionSearchAdapter = require('./providers/Priority1/PositionSearchAdapter');
+const IbmAdapter = require('./providers/Priority2/IbmAdapter');
 const PlaywrightNetworkAdapter = require('./providers/Priority2/PlaywrightNetworkAdapter');
 const OfficialApiAdapter = require('./providers/Fallback/OfficialApiAdapter');
 const LightweightHtmlAdapter = require('./providers/Fallback/LightweightHtmlAdapter');
@@ -20,23 +18,9 @@ class AdapterFactory {
    */
   static getAdapter(company) {
     const ats = (company.ats || '').toLowerCase();
-    const companyName = (company.name || '').toLowerCase();
-    
-    // Allow explicit override
-    if (company.adapter) {
-      if (company.adapter === 'AdpAdapter') return new AdpAdapter(company);
-      if (company.adapter === 'InfineonAdapter') return new InfineonAdapter(company);
-      if (company.adapter === 'OfficialApiAdapter') return new OfficialApiAdapter(company);
-      if (company.adapter === 'LightweightHtmlAdapter') return new LightweightHtmlAdapter(company);
-      // Can add more explicit overrides as needed
-    }
 
-    if (ats === 'adp' || companyName === 'adp') {
-      return new AdpAdapter(company);
-    }
-    if (ats === 'infineon' || companyName.includes('infineon')) {
-      return new InfineonAdapter(company);
-    }
+    if (company.adapter === 'OfficialApiAdapter') return new OfficialApiAdapter(company);
+    if (company.adapter === 'LightweightHtmlAdapter') return new LightweightHtmlAdapter(company);
 
     switch (ats) {
       case 'greenhouse':
@@ -46,21 +30,20 @@ class AdapterFactory {
       case 'ashby':
         return new AshbyAdapter(company);
       case 'workday':
-        return new WorkdayAdapter(company);
       case 'workday-csrf':
-        return new WorkdayCsrfAdapter(company);
+        return new WorkdayAdapter(company);
       case 'smartrecruiters':
         return new SmartRecruitersAdapter(company);
-      case 'netflix':
-        return new NetflixAdapter(company);
       case 'amazon':
         return new AmazonAdapter(company);
       case 'eightfold':
         return new EightfoldAdapter(company);
-      case 'adp':
-        return new AdpAdapter(company);
+      case 'pcsx':
+      case 'netflix':
       case 'infineon':
-        return new InfineonAdapter(company);
+        return new PositionSearchAdapter(company);
+      case 'ibm':
+        return new IbmAdapter(company);
       case 'playwright-network':
         return new PlaywrightNetworkAdapter(company);
       case 'api':
