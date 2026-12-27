@@ -270,14 +270,14 @@ const getAnalyticsData = async (force = false) => {
 
         const sdeMarketDistribution = [
             { _id: "SDE Fresher", count: lifetimeStats.totalSdeFresher },
-            { _id: "SDE Experienced", count: lifetimeStats.totalSdeExp },
+            { _id: "SDE · Other or unknown experience", count: lifetimeStats.totalSdeExp },
             { _id: "Non-SDE / Other", count: lifetimeStats.totalNonSde }
         ];
 
         const userMatchDistribution = [
             { _id: "SDE Fresher", count: lifetimeStats.userMatchedSdeFresher },
-            { _id: "SDE Experienced", count: lifetimeStats.userMatchedSdeExp },
-            { _id: "Other Tech", count: lifetimeStats.userMatchedNonSde }
+            { _id: "SDE · Other or unknown experience", count: lifetimeStats.userMatchedSdeExp },
+            { _id: "Non-SDE / Other", count: lifetimeStats.userMatchedNonSde }
         ];
 
         const analyticsResult = {
@@ -315,6 +315,11 @@ const getAnalyticsData = async (force = false) => {
                 dailyDigestSentTime,
 
                 // Lifetime & SDE Market Stats
+                totalRawInDatabase: totalRawArchive,
+                scanHistory: lifetimeStats.scanHistory,
+                totalProcessed: lifetimeStats.totalProcessed,
+                totalRejected: lifetimeStats.totalRejected,
+                archivedMatchedCount: lifetimeStats.archivedMatchedCount,
                 totalScrapedLifetime: lifetimeStats.totalScrapedLifetime,
                 cumulativeScrapedRuns: lifetimeStats.cumulativeScrapedRuns,
                 totalMatchedToUser: lifetimeStats.totalMatchedToUser,

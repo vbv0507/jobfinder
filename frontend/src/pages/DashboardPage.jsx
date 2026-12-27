@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
 import { createAppSocket } from '../lib/socket';
 import { formatIST } from '../lib/format';
+import JobSummary from '../components/JobSummary';
 import MetricCard from '../components/MetricCard';
 import ChartCanvas from '../components/ChartCanvas';
 
@@ -21,7 +22,7 @@ function HistoricalSummary({ snapshot }) {
     ['Successful runs', statuses.successRuns],
     ['Partial-success runs', statuses.partialSuccessRuns],
     ['Failed runs', statuses.failedRuns],
-    ['Jobs scraped', totals.jobsScraped],
+    ['Listing appearances', totals.jobsScraped],
     ['AI evaluations', totals.aiEvaluations],
     ['Jobs matched', totals.jobsMatched],
     ['Archived AI rejections', archived.aiRejectedCount],
@@ -151,7 +152,6 @@ export default function DashboardPage() {
   const totalScraped = metrics['Actually Scraped'] || 0;
   const successful = metrics['Successful Companies'] || 0;
   const healthScore = totalScraped > 0 ? Math.round((successful / totalScraped) * 100) : null;
-  const newJobsToday = running ? pipeline.newJobs ?? metrics['New Jobs Today'] ?? 0 : stats.newJobsToday ?? metrics['New Jobs Today'] ?? 0;
 
   const startPipeline = (force) => {
     setStatusMsg('');
@@ -307,44 +307,21 @@ export default function DashboardPage() {
       </div>
 
       <div>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div>
-            <h2 className="text-lg font-semibold text-textMain flex items-center gap-2">
-              <i className="fa-solid fa-database text-primary" /> All-Time Scraped & SDE Market Intelligence
-            </h2>
-            <p className="text-xs text-textMuted mt-0.5">
-              {stats.lifetimeHistoryComplete
-                ? `Includes the verified historical job snapshot${stats.lifetimeSnapshotAt ? ` from ${formatIST(stats.lifetimeSnapshotAt)}` : ''}.`
-                : 'Historical job totals are incomplete until the verified baseline is available.'}
-            </p>
-          </div>
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 self-start">
-            Lifetime DB Aggregate
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4 mb-6">
-          <MetricCard title="Total Jobs Scraped" value={stats.totalScrapedLifetime !== undefined ? Number(stats.totalScrapedLifetime).toLocaleString() : '--'} icon="fa-globe" color="text-primary" />
-          <MetricCard title="Matched to Profile" value={stats.totalMatchedToUser !== undefined ? Number(stats.totalMatchedToUser).toLocaleString() : '--'} icon="fa-user-check" color="text-success" />
-          <MetricCard title="SDE Fresher / 0 Exp" value={stats.totalSdeFresher !== undefined ? Number(stats.totalSdeFresher).toLocaleString() : '--'} icon="fa-graduation-cap" color="text-primary" />
-          <MetricCard title="SDE Experienced (2+y)" value={stats.totalSdeExp !== undefined ? Number(stats.totalSdeExp).toLocaleString() : '--'} icon="fa-user-tie" color="text-warning" />
-          <MetricCard title="Non-SDE / Other Roles" value={stats.totalNonSde !== undefined ? Number(stats.totalNonSde).toLocaleString() : '--'} icon="fa-briefcase" color="text-textMuted" />
-          <MetricCard title="Profile Match Rate" value={stats.userMatchRate == null ? 'N/A' : `${stats.userMatchRate}%`} icon="fa-percent" color="text-success" />
-        </div>
+        <JobSummary stats={stats} metrics={metrics} />
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-surface border border-border rounded-xl p-5 shadow-sm">
             <h3 className="text-sm font-semibold text-textMain mb-4 flex items-center gap-2">
-              <i className="fa-solid fa-chart-pie text-primary" /> SDE vs Non-SDE Market Breakdown
+              <i className="fa-solid fa-chart-pie text-primary" /> Evaluated roles including archive
             </h3>
             <div className="h-60 relative"><ChartCanvas type="doughnut" data={sdeData} options={doughnutOpts} /></div>
           </div>
           <div className="bg-surface border border-border rounded-xl p-5 shadow-sm">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-semibold text-textMain flex items-center gap-2">
-                <i className="fa-solid fa-user-gear text-success" /> Your Profile Matched Roles
+                <i className="fa-solid fa-user-gear text-success" /> Profile matches including archive
               </h3>
-              <span className="text-xs text-textMuted">{Number(stats.totalMatchedToUser || 0).toLocaleString()} Matched Jobs</span>
+              <span className="text-xs text-textMuted">{stats.totalMatchedToUser?.toLocaleString('en-IN') ?? '—'} matches</span>
             </div>
             <div className="h-60 relative"><ChartCanvas type="doughnut" data={matchData} options={doughnutOpts} /></div>
           </div>
@@ -370,7 +347,7 @@ export default function DashboardPage() {
         <h2 className="text-lg font-semibold text-textMain mb-4">Pipeline Execution Metrics</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
           <MetricCard title="Companies Monitored" value={running ? `${pipeline.companyIndex || 0} / ${pipeline.totalCompanies || 0}` : pipeline.totalCompanies || metrics['Actually Scraped'] || 0} icon="fa-building" color="text-primary" />
-          <MetricCard title="Active Jobs Scanned" value={running ? pipeline.jobsFound || 0 : metrics['Raw Jobs'] || 0} badge={`+${newJobsToday} New Today`} icon="fa-briefcase" color="text-success" />
+          <MetricCard title={running ? "Listings scanned so far" : "Last scan listings"} value={running ? pipeline.jobsScraped : metrics['Raw Jobs']} icon="fa-briefcase" color="text-success" />
           <MetricCard title="Matched Jobs" value={running ? pipeline.matchedJobs || 0 : metrics['Matched Jobs'] || 0} icon="fa-check-double" color="text-success" />
           <MetricCard title="AI Evaluated" value={metrics['AI Evaluations'] || 0} icon="fa-microchip" color="text-primary" />
           <MetricCard title="Healthy Companies" value={metrics['Successful Companies'] || 0} icon="fa-check-circle" color="text-success" />

@@ -128,7 +128,7 @@ async function runRawQueuePipeline(options = {}) {
     // Refresh lifetime stats cache
     try {
         const stats = await getLifetimeStats(true);
-        console.log(chalk.blue.bold(`📊 Lifetime Database Stats Refreshed: ${stats.totalScrapedLifetime} total evaluated | ${stats.totalMatchedToUser} matched to profile.`));
+        console.log(chalk.blue.bold(`📊 Lifetime Database Stats Refreshed: ${stats.totalProcessed} total evaluated | ${stats.totalMatchedToUser} matched to profile.`));
     } catch (e) {}
 
     if (shouldManageConnection) {

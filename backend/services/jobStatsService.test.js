@@ -31,9 +31,10 @@ describe("lifetime job statistics", () => {
         RawJob.countDocuments
             .mockResolvedValueOnce(4)
             .mockResolvedValueOnce(20);
-        SearchLog.aggregate.mockResolvedValue([{ totalJobsScraped: 7 }]);
+        SearchLog.aggregate.mockResolvedValue([{ totalJobsScraped: 7, runCount: 2 }]);
         getSearchLogSnapshot.mockResolvedValue({
             active: true,
+            sourceLogCount: 3,
             snapshotAt: new Date("2026-12-11T12:00:00Z"),
             totals: { jobsScraped: 5 },
             archivedJobMetrics: {
@@ -55,6 +56,10 @@ describe("lifetime job statistics", () => {
     test("combines verified archived counts with current records and scrape logs", async () => {
         const stats = await getLifetimeStats(true);
 
+        expect(stats.scanHistory).toEqual({ recentListings: 7, recentRuns: 2, archivedListings: 5, archivedRuns: 3 });
+        expect(stats.totalProcessed).toBe(7);
+        expect(stats.totalRawInDatabase).toBe(20);
+        expect(stats.archivedMatchedCount).toBe(2);
         expect(stats.totalScrapedLifetime).toBe(12);
         expect(stats.totalMatchedToUser).toBe(3);
         expect(stats.totalRejected).toBe(4);

@@ -42,7 +42,7 @@ async function computeLifetimeStats(snapshot) {
             {
                 $group: {
                     _id: null,
-                    totalJobsFound: { $sum: "$jobsFound" },
+                    runCount: { $sum: 1 },
                     totalJobsScraped: { $sum: "$jobsScraped" }
                 }
             }
@@ -106,7 +106,8 @@ async function computeLifetimeStats(snapshot) {
     const totalNonSde = (matchedNonSdeFresher + matchedNonSdeExp + rejNonSdeFresher + rejNonSdeExp);
 
     const archivedScrapedRuns = snapshot?.active ? (snapshot.totals?.jobsScraped || 0) : 0;
-    const cumulativeScraped = (searchLogAgg[0]?.totalJobsScraped || 0) + archivedScrapedRuns;
+    const recentListings = searchLogAgg[0]?.totalJobsScraped || 0;
+    const cumulativeScraped = recentListings + archivedScrapedRuns;
 
     const sdeMarketShare = totalProcessed > 0 ? Math.round((totalSde / totalProcessed) * 100) : 0;
     const fresherPercentageOfSde = totalSde > 0 ? Math.round((totalSdeFresher / totalSde) * 100) : 0;
@@ -115,6 +116,14 @@ async function computeLifetimeStats(snapshot) {
     return {
         lifetimeHistoryComplete: Boolean(snapshot?.archivedJobMetrics && Object.keys(snapshot.archivedJobMetrics).length > 0),
         lifetimeSnapshotAt: snapshot?.snapshotAt || null,
+        scanHistory: {
+            recentListings,
+            recentRuns: searchLogAgg[0]?.runCount || 0,
+            archivedListings: archivedScrapedRuns,
+            archivedRuns: snapshot?.active ? snapshot.sourceLogCount || 0 : 0,
+        },
+        totalProcessed,
+        archivedMatchedCount,
         totalScrapedLifetime: cumulativeScraped,
         cumulativeScrapedRuns: cumulativeScraped,
         totalMatchedToUser: totalMatched,

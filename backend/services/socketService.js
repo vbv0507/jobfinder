@@ -32,6 +32,7 @@ const serializePipeline = (pipelineState) => ({
     activeCompanies: pipelineState.activeCompanies || [],
     companyIndex: pipelineState.companyIndex || 0,
     totalCompanies: pipelineState.totalCompanies || 0,
+    jobsScraped: pipelineState.jobsScraped || 0,
     jobsFound: pipelineState.jobsFound || pipelineState.jobsScraped || 0,
     jobsSaved: pipelineState.jobsSaved || 0,
     matchedJobs: pipelineState.matchedJobs || pipelineState.jobsMatched || 0,
