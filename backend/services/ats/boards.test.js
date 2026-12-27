@@ -59,7 +59,7 @@ test('Thales requests India from Workday and never archives from a filtered sear
 });
 
 test('job links use article headings and ignore general applications', async () => {
-  const adapter = factory.getAdapter(seeds.find(c => c.name === 'Predikt'));
+  const adapter = factory.getAdapter({ name: 'Example', ats: 'custom', careerUrl: 'https://example.org/careers/' });
   adapter.fetch = async () => ({ data: '<article><h2>Developer</h2><a href="/careers/dev/">View role</a></article><a href="/roles/open-application/apply">Open application</a>' });
   expect((await adapter.searchJobs()).map(j => j.title)).toEqual(['Developer']);
 });

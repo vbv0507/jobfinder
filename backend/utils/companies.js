@@ -58,7 +58,6 @@ function softwareJobs(name, industry, domain, host, filters) {
 module.exports = [
   // pcsx
   softwareJobs("Infineon Technologies", "Semiconductor / Tech", "infineon.com", "jobs.infineon.com", chips),
-  softwareJobs("Microsoft", "Big Tech", "microsoft.com", "apply.careers.microsoft.com", software),
   softwareJobs("Netflix", "Big Tech", "netflix.com", "explore.jobs.netflix.net", software),
   softwareJobs("Qualcomm", "Big Tech", "qualcomm.com", "careers.qualcomm.com", software),
 
@@ -72,7 +71,6 @@ module.exports = [
   workday("Cadence", "Product", "Semiconductors & EDA", "cadence.com", "cadence.wd1", "External_Careers"),
   workday("Capita", "Service", "Business services", "capita.com", "capita.wd3", "CapitaGlobal"),
   workday("Cisco", "Product", "Big Tech", "jobs.cisco.com", "cisco.wd5", "Cisco_Careers"),
-  workday("Intel", "Product", "Big Tech", "jobs.intel.com", "intel.wd1", "External"),
   workday("Mastercard", "Service", "Finance", "mastercard.wd1.myworkdayjobs.com", "mastercard.wd1", "CorporateCareers"),
   workday("NVIDIA", "Product", "Big Tech", "nvidia.wd5.myworkdayjobs.com", "nvidia.wd5", "NVIDIAExternalCareerSite"),
   workday("PayPal", "Service", "Finance", "paypal.wd1.myworkdayjobs.com", "paypal.wd1", "jobs"),
@@ -209,10 +207,6 @@ module.exports = [
     "https://join.atlabs.ai/", {
       ...software,
       renderTimeoutMs: 20000,
-    }),
-  company("Predikt", "Product", "FinTech / AI", "predikt.in", "custom",
-    "https://predikt.in/careers/", {
-      ...software,
     }),
   company("QuickCom", "Product", "Communications SaaS", "quickcom.io", "custom",
     "https://quickcom.io/careers", {
