@@ -1,7 +1,7 @@
 services:
   - type: web
     name: rolenova
-    branch: react-frontend
+    branch: main
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile

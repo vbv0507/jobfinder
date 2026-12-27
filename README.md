@@ -72,7 +72,7 @@ Vite proxies `/api`, `/admin/api`, and `/socket.io` to `http://localhost:5000`. 
 
 ### Render (`backend/`)
 
-Use `react-frontend` for both services. The legacy `main` server lacks `GET /api/auth/me`. For an existing Render service, check its branch and root directory together before deploying. Verify `/health` returns `accountApi: true` on the updated build, then check that a signed-in request to `/api/auth/me` returns a user. An anonymous 401 alone cannot verify that the route exists.
+Use `main` for both services. Render can also build from the repository root using the compatibility Dockerfile. For an existing Render service, check its branch and root directory together before deploying. Verify `/health` returns `accountApi: true` on the updated build, then check that a signed-in request to `/api/auth/me` returns a user. An anonymous 401 alone cannot verify that the route exists.
 
 - **Root Directory**: `backend`
 - **Runtime**: Docker (`./Dockerfile`)

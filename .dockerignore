@@ -1,0 +1,10 @@
+**
+!backend/
+!backend/**
+backend/**/node_modules
+backend/**/.env*
+backend/tmp
+backend/logs
+backend/**/*.log
+backend/evidence.json
+backend/scratch
