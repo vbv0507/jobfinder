@@ -1,4 +1,4 @@
-const { hasAllowedExperience, requiredYears } = require('./validationService');
+const { hasAllowedExperience, requiredYears, experienceReason } = require('./validationService');
 const { evaluateJob } = require("../geminiService");
 const CandidateProfile = require("../../models/CandidateProfile");
 const fallbackProfile = require("../../profile");
@@ -125,11 +125,13 @@ const getSkipReason = (job, profile) => {
   }
 
   const minimum = requiredYears(job);
+  const mismatch = experienceReason(job, profile.yearsOfExperience);
+  if (mismatch) return mismatch;
   const check = hasAllowedExperience(job, minimum);
   if (!check.passed) return check.reason;
 
   const hasSeniorKeyword = /\b(senior|sr\.?|lead|principal|manager|director|architect|staff)\b/i.test(job.title || job.role);
-  if ((hasSeniorKeyword || minimum >= 2) && !hasEntryLevelSignal(job.title || job.role)) {
+  if (hasSeniorKeyword && !hasEntryLevelSignal(job.title || job.role)) {
     return "requires senior/experienced profile";
   }
 

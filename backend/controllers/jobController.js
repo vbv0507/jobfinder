@@ -1,3 +1,4 @@
+const { eligibleMatches } = require('../services/eligibleMatches');
 const mongoose = require("mongoose");
 const RawJob = require("../models/RawJob");
 const MatchedJob = require("../models/MatchedJob");
@@ -80,8 +81,7 @@ const getJobsByView = async (req, res) => {
         let populateRaw = false;
 
         if (view === "matched") {
-            filter = { status: "new", score: { $gte: 70 }, jobStatus: { $ne: "Closed" } };
-            sort = { score: -1 };
+            filter = {};
         } else if (view === "saved") {
             filter = { status: "saved" };
             sort = { score: -1 };
@@ -112,6 +112,12 @@ const getJobsByView = async (req, res) => {
             const escaped = String(req.query.company).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
             const matches = await Company.find({ name: new RegExp(escaped, "i") }, "_id").lean();
             filter.company = { $in: matches.map((c) => c._id) };
+        }
+
+        if (view === 'matched') {
+            const jobs = await eligibleMatches(filter.company);
+            res.set('Cache-Control', 'private, no-store');
+            return res.json({ success: true, count: jobs.length, jobs: jobs.map(attachLogo) });
         }
 
         let query = MatchedJob.find(filter).populate("company", "name logo").sort(sort);

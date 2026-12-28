@@ -21,9 +21,8 @@ router.get("/public-stats", async (req, res) => {
         const { getLifetimeStats } = require("../services/jobStatsService");
         const s = await getLifetimeStats();
         res.json({
-            // Legacy total counts listing appearances, including repeat scans.
             totalScraped: Number(s.totalScrapedLifetime) || 0,
-            scanHistory: s.scanHistory,
+            uniqueJobs: s.totalRawInDatabase,
             storedJobRecords: s.totalRawInDatabase,
             evaluatedRecords: s.totalProcessed,
             matchedToProfile: Number(s.totalMatchedToUser) || 0,

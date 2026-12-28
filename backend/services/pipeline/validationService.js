@@ -67,7 +67,8 @@ function descriptionText(value) {
     .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
     .replace(/<[^>]*>|&nbsp;|&#160;/gi, ' ')
     .replace(/&(?:ndash|mdash|#8211|#8212);/gi, '-')
-    .replace(/&#43;/g, '+').replace(/\s+/g, ' ').trim();
+    .replace(/&#43;/g, '+').replace(/&#39;/g, "'")
+    .replace(/([a-z])(?=\d+\+?\s*(?:years?|yrs?)\b)/gi, '$1 ').replace(/\s+/g, ' ').trim();
 }
 
 // Ranges use their lower bound. Junior wording elsewhere cannot override a minimum.
@@ -94,6 +95,12 @@ function requiredYears(job) {
     }
   }
   return minimum;
+}
+
+function experienceReason(job, yearsOfExperience = 0) {
+  const minimum = requiredYears(job);
+  return minimum > Number(yearsOfExperience || 0)
+    ? `Requires ${minimum}+ years experience` : '';
 }
 
 const hasAllowedExperience = (job, minimum = requiredYears(job)) => {
@@ -277,6 +284,7 @@ module.exports = {
   hasAllowedEmploymentType,
   hasAllowedExperience,
   requiredYears,
+  experienceReason,
   descriptionText,
   hasTargetKeyword,
   hasExcludedKeyword,

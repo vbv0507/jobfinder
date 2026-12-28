@@ -1,3 +1,4 @@
+const { eligibleMatches } = require('./eligibleMatches');
 const { launchBrowser } = require('./browserManager');
 const MatchedJob = require('../models/MatchedJob');
 const RejectedJob = require('../models/RejectedJob');
@@ -72,7 +73,7 @@ async function fetchJobsByScope(scope = 'all', filters = {}) {
         } else if (scopeLower === 'local') {
             matchQuery = { provider: 'local' };
         } else if (scopeLower === 'matched') {
-            matchQuery = { status: { $in: ['new', 'saved', 'applied'] } };
+            matchQuery = { _id: { $in: (await eligibleMatches()).map(job => job._id) } };
         }
 
         const matchedDocs = await MatchedJob.find(matchQuery)

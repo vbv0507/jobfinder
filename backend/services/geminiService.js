@@ -11,7 +11,7 @@ const getText = (job) =>
         .toLowerCase();
 
 function experienceGapTooLarge(required, candidate) {
-    return (required >= 3 && candidate < 2) || required - candidate >= 3;
+    return required > candidate;
 }
 
 // Deterministic Local Heuristic Evaluator

@@ -1,16 +1,12 @@
 const MatchedJob = require("../models/MatchedJob");
 const RejectedJob = require("../models/RejectedJob");
 const RawJob = require("../models/RawJob");
-const SearchLog = require("../models/SearchLog");
-const { getSearchLogSnapshot } = require("./searchLogMetrics");
 let cachedStats = null;
 let lastCacheTime = 0;
-let cachedSnapshotVersion = null;
 const CACHE_TTL_MS = 60 * 1000; // 1 minute in-memory cache
 
 const SDE_REGEX = /sde|software|developer|backend|frontend|fullstack|full-stack|web|engineer|node|react|java|python|golang|c\+\+|api|cloud|devops|data engineer|systems engineer|programmer/i;
 const FRESHER_REGEX = /0-|0 to|0-1|0-2|0 - 1|0 - 2|fresher|intern|graduate|entry|trainee|2024|2025|2026|2027|^0\s*y|associate|junior/i;
-const EXP_REGEX = /\b(2\+|3\+|4\+|5\+|6\+|7\+|8\+|senior|lead|principal|staff|manager|director|architect|head|[2-9]-[0-9]|[3-9]\+|[3-9]\s*years)\b/i;
 
 function classifyJob(job) {
     const title = (job.role || job.title || "").toLowerCase();
@@ -19,166 +15,77 @@ function classifyJob(job) {
     const domain = (job.jobDomain || "").toLowerCase();
 
     const isSde = SDE_REGEX.test(title) || domain.includes("backend") || domain.includes("frontend") || domain.includes("fullstack") || domain.includes("sde");
-    
-    let isFresher = false;
-    if (FRESHER_REGEX.test(exp) || FRESHER_REGEX.test(title) || /fresher|intern|entry level|0-1|0-2|new grad/i.test(reason)) {
-        isFresher = true;
-    } else if (EXP_REGEX.test(title) || EXP_REGEX.test(exp) || /experienced|senior|3\+|5\+/i.test(reason)) {
-        isFresher = false;
-    } else {
-        isFresher = false;
-    }
 
+    const isFresher = FRESHER_REGEX.test(exp) || FRESHER_REGEX.test(title) || /fresher|intern|entry level|0-1|0-2|new grad/i.test(reason);
     return { isSde, isFresher };
 }
 
-async function computeLifetimeStats(snapshot) {
-    const [matched, rejected, pendingRawCount, totalRawCount, searchLogAgg] = await Promise.all([
-        MatchedJob.find({}, "role jobDomain experienceMatch reason score status").lean(),
-        RejectedJob.find({}, "role jobDomain experienceMatch reason score").lean(),
-        RawJob.countDocuments({ aiEvaluated: { $ne: true } }),
-        RawJob.countDocuments(),
-        SearchLog.aggregate([
-            {
-                $group: {
-                    _id: null,
-                    runCount: { $sum: 1 },
-                    totalJobsScraped: { $sum: "$jobsScraped" }
-                }
-            }
-        ])
+// Archived run totals have no posting IDs, so they cannot be deduplicated.
+async function computeLifetimeStats() {
+    const [matches, rejections] = await Promise.all([
+        MatchedJob.find({ rawJob: { $ne: null } }, "rawJob status").lean(),
+        RejectedJob.distinct("rawJob", { rawJob: { $ne: null } })
     ]);
-    const archivedJobMetrics = snapshot?.archivedJobMetrics || {};
-    const archivedMetric = (field) => Number.isFinite(archivedJobMetrics[field]) ? archivedJobMetrics[field] : 0;
+    const statuses = new Map(matches.map(job => [String(job.rawJob), job.status]));
+    const rejected = new Set(rejections.map(String));
+    const seen = new Set();
+    const all = { fresher: 0, otherSde: 0, nonSde: 0 };
+    const matched = { ...all };
+    let totalProcessed = 0, totalRejected = 0, reviewRejectedCount = 0;
+    const jobs = RawJob.find({}, "postingKey title experience aiEvaluated").lean().cursor({ batchSize: 2000 });
+    for await (const job of jobs) {
+        const id = String(job._id);
+        const key = job.postingKey || id;
+        if (seen.has(key)) continue;
+        seen.add(key);
 
-    let matchedSdeFresher = 0;
-    let matchedSdeExp = 0;
-    let matchedNonSdeFresher = 0;
-    let matchedNonSdeExp = 0;
+        const { isSde, isFresher } = classifyJob(job);
+        const group = !isSde ? "nonSde" : isFresher ? "fresher" : "otherSde";
+        all[group]++;
+        if (job.aiEvaluated) totalProcessed++;
+        if (statuses.has(id)) {
+            matched[group]++;
+            if (statuses.get(id) === "rejected") reviewRejectedCount++;
+        } else if (rejected.has(id)) totalRejected++;
+    }
 
-    matched.forEach((j) => {
-        const { isSde, isFresher } = classifyJob(j);
-        if (isSde) {
-            if (isFresher) matchedSdeFresher++;
-            else matchedSdeExp++;
-        } else {
-            if (isFresher) matchedNonSdeFresher++;
-            else matchedNonSdeExp++;
-        }
-    });
-
-    let rejSdeFresher = 0;
-    let rejSdeExp = 0;
-    let rejNonSdeFresher = 0;
-    let rejNonSdeExp = 0;
-
-    rejected.forEach((j) => {
-        const { isSde, isFresher } = classifyJob(j);
-        if (isSde) {
-            if (isFresher) rejSdeFresher++;
-            else rejSdeExp++;
-        } else {
-            if (isFresher) rejNonSdeFresher++;
-            else rejNonSdeExp++;
-        }
-    });
-
-    matchedSdeFresher += archivedMetric("matchedSdeFresher");
-    matchedSdeExp += archivedMetric("matchedSdeExp");
-    matchedNonSdeFresher += archivedMetric("matchedNonSdeFresher");
-    matchedNonSdeExp += archivedMetric("matchedNonSdeExp");
-    rejSdeFresher += archivedMetric("rejectedSdeFresher");
-    rejSdeExp += archivedMetric("rejectedSdeExp");
-    rejNonSdeFresher += archivedMetric("rejectedNonSdeFresher");
-    rejNonSdeExp += archivedMetric("rejectedNonSdeExp");
-
-    const archivedMatchedCount = archivedMetric("matchedCount");
-    const archivedRejectedCount = archivedMetric("aiRejectedCount");
-    const totalMatched = matched.length + archivedMatchedCount;
-    const totalRejected = rejected.length + archivedRejectedCount;
-    const totalProcessed = totalMatched + totalRejected;
-    const reviewRejectedCount = matched.filter((job) => job.status === "rejected").length +
-        archivedMetric("reviewRejectedCount");
-
-    const totalSdeFresher = matchedSdeFresher + rejSdeFresher;
-    const totalSdeExp = matchedSdeExp + rejSdeExp;
-    const totalSde = totalSdeFresher + totalSdeExp;
-    const totalNonSde = (matchedNonSdeFresher + matchedNonSdeExp + rejNonSdeFresher + rejNonSdeExp);
-
-    const archivedScrapedRuns = snapshot?.active ? (snapshot.totals?.jobsScraped || 0) : 0;
-    const recentListings = searchLogAgg[0]?.totalJobsScraped || 0;
-    const cumulativeScraped = recentListings + archivedScrapedRuns;
-
-    const sdeMarketShare = totalProcessed > 0 ? Math.round((totalSde / totalProcessed) * 100) : 0;
-    const fresherPercentageOfSde = totalSde > 0 ? Math.round((totalSdeFresher / totalSde) * 100) : 0;
-    const userMatchRate = totalProcessed > 0 ? ((totalMatched / totalProcessed) * 100).toFixed(2) : null;
-
+    const totalMatched = matched.fresher + matched.otherSde + matched.nonSde;
+    const totalSde = all.fresher + all.otherSde;
     return {
-        lifetimeHistoryComplete: Boolean(snapshot?.archivedJobMetrics && Object.keys(snapshot.archivedJobMetrics).length > 0),
-        lifetimeSnapshotAt: snapshot?.snapshotAt || null,
-        scanHistory: {
-            recentListings,
-            recentRuns: searchLogAgg[0]?.runCount || 0,
-            archivedListings: archivedScrapedRuns,
-            archivedRuns: snapshot?.active ? snapshot.sourceLogCount || 0 : 0,
-        },
+        lifetimeHistoryComplete: false,
+        lifetimeSnapshotAt: null,
         totalProcessed,
-        archivedMatchedCount,
-        totalScrapedLifetime: cumulativeScraped,
-        cumulativeScrapedRuns: cumulativeScraped,
+        totalScrapedLifetime: seen.size,
+        totalRawInDatabase: seen.size,
+        rawQueueCount: seen.size - totalProcessed,
         totalMatchedToUser: totalMatched,
-        totalRejected: totalRejected,
+        totalRejected,
         reviewRejectedCount,
-        rawQueueCount: pendingRawCount,
-        totalRawInDatabase: totalRawCount,
-        
-        // SDE Breakdown
         totalSde,
-        totalSdeFresher,
-        totalSdeExp,
-        totalNonSde,
-
-        // User Profile Specific Matched Breakdown
-        userMatchedSdeFresher: matchedSdeFresher,
-        userMatchedSdeExp: matchedSdeExp,
-        userMatchedNonSde: matchedNonSdeFresher + matchedNonSdeExp,
-
-        // Percentages & Market Metrics
-        sdeMarketShare,
-        fresherPercentageOfSde,
-        userMatchRate,
-
+        totalSdeFresher: all.fresher,
+        totalSdeExp: all.otherSde,
+        totalNonSde: all.nonSde,
+        userMatchedSdeFresher: matched.fresher,
+        userMatchedSdeExp: matched.otherSde,
+        userMatchedNonSde: matched.nonSde,
+        sdeMarketShare: seen.size ? Math.round(totalSde * 100 / seen.size) : 0,
+        fresherPercentageOfSde: totalSde ? Math.round(all.fresher * 100 / totalSde) : 0,
+        userMatchRate: seen.size ? (totalMatched * 100 / seen.size).toFixed(2) : null,
         lastCalculatedAt: new Date()
     };
 }
 
+let pending;
 async function getLifetimeStats(force = false) {
-    const now = Date.now();
-    const snapshot = await getSearchLogSnapshot();
-    const snapshotVersion = snapshot
-        ? `${snapshot.snapshotAt ? new Date(snapshot.snapshotAt).getTime() : 0}:${snapshot.active}`
-        : "none";
-    if (!force) {
-        if (cachedStats &&
-            cachedSnapshotVersion === snapshotVersion &&
-            (now - lastCacheTime < CACHE_TTL_MS)) {
-            return cachedStats;
-        }
+    if (!force && cachedStats && Date.now() - lastCacheTime < CACHE_TTL_MS) return cachedStats;
+    if (!pending) {
+        pending = computeLifetimeStats().then(stats => {
+            lastCacheTime = Date.now();
+            cachedStats = stats;
+            return stats;
+        }).finally(() => { pending = null; });
     }
-
-    try {
-        cachedStats = await computeLifetimeStats(snapshot);
-        lastCacheTime = now;
-        cachedSnapshotVersion = snapshotVersion;
-        return cachedStats;
-    } catch (err) {
-        console.error("[JobStatsService] Error calculating lifetime stats:", err);
-        if (cachedStats) return cachedStats;
-        throw err;
-    }
+    return pending;
 }
 
-module.exports = {
-    getLifetimeStats,
-    classifyJob
-};
+module.exports = { getLifetimeStats, classifyJob };

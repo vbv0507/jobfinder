@@ -68,3 +68,16 @@ test('a stale score cannot save an experienced job as a new match', async () => 
   expect(rejected.mock.calls[0][1].$set.score).toBe(0);
   expect(remove).toHaveBeenCalledWith({ rawJob: 'raw', status: 'new' });
 });
+
+test('older 85 scores need evidence and must fit the current profile', () => {
+  const { isEligible } = require('../eligibleMatches');
+  const legacy = { score: 85, rawJob: { ...job, description: job.title } };
+  expect(isEligible(legacy, 0)).toBe(false);
+  const detail = 'You will build software and test REST applications. '.repeat(12);
+  for (const requirement of [cisco, '1-3 years of experience', 'developer3+ years relevant experience']) {
+    legacy.rawJob.description = detail + requirement;
+    expect(isEligible(legacy, 0)).toBe(false);
+  }
+  legacy.rawJob.description = detail + '0-2 years of experience';
+  expect(isEligible(legacy, 0)).toBe(true);
+});

@@ -61,20 +61,8 @@ function setCachedView(key, data) {
 
 router.get('/jobs', requireExtendedViewer, async (req, res) => {
     try {
-        const cached = getCachedView('matched_jobs');
-        if (cached) return res.render('pages/jobs', { jobs: cached, title: 'Matched Jobs (AI Evaluated)' });
-
-        const MatchedJob = require('../models/MatchedJob');
-        const jobs = await MatchedJob.find({ 
-            status: 'new', 
-            score: { $gte: 70 },
-            jobStatus: { $ne: 'Closed' }
-        })
-        .populate('company', 'name logo')
-        .sort({ score: -1 })
-        .lean();
-
-        setCachedView('matched_jobs', jobs);
+        const { eligibleMatches } = require('../services/eligibleMatches');
+        const jobs = await eligibleMatches();
         res.render('pages/jobs', { jobs, title: 'Matched Jobs (AI Evaluated)' });
     } catch (error) {
         res.render('pages/jobs', { jobs: [], title: 'Matched Jobs (AI Evaluated)' });

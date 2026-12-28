@@ -1,30 +1,31 @@
+const { getLifetimeStats } = require("./jobStatsService");
+function distribution(fresher, otherSde, nonSde) {
+    return [
+        { _id: "Entry-level SDE", count: fresher },
+        { _id: "Other SDE / experience unspecified", count: otherSde },
+        { _id: "Other roles", count: nonSde }
+    ];
+}
+const { eligibleMatches } = require('./eligibleMatches');
 const MatchedJob = require("../models/MatchedJob");
 const RawJob = require("../models/RawJob");
 const Company = require("../models/Company");
 const pipelineState = require("./pipelineState");
 const SearchLog = require("../models/SearchLog");
-const { getActiveSearchLogSnapshot } = require("./searchLogMetrics");
 
 let cachedAnalyticsData = null;
 let lastAnalyticsCacheTime = 0;
-let cachedSnapshotVersion = null;
 const ANALYTICS_CACHE_TTL = 30 * 1000; // 30 seconds
 
 function invalidateAnalyticsCache() {
     cachedAnalyticsData = null;
     lastAnalyticsCacheTime = 0;
-    cachedSnapshotVersion = null;
 }
 
 const getAnalyticsData = async (force = false) => {
     try {
-        const searchLogSnapshot = await getActiveSearchLogSnapshot();
-        const snapshotVersion = searchLogSnapshot
-            ? `${new Date(searchLogSnapshot.snapshotAt).getTime()}:${searchLogSnapshot.active}`
-            : "none";
         if (!force &&
             cachedAnalyticsData &&
-            cachedSnapshotVersion === snapshotVersion &&
             (Date.now() - lastAnalyticsCacheTime < ANALYTICS_CACHE_TTL)) {
             return cachedAnalyticsData;
         }
@@ -38,16 +39,11 @@ const getAnalyticsData = async (force = false) => {
         const startOfDay = getISTStartOfDay();
         
         const newJobsToday = await RawJob.countDocuments({ createdAt: { $gte: startOfDay } });
-        const pendingRawQueue = await RawJob.countDocuments({ aiEvaluated: { $ne: true } });
-        const rawJobsCount = pendingRawQueue;
-        const totalRawArchive = await RawJob.countDocuments();
-        
-        const matchedJobsCount = await MatchedJob.countDocuments();
-        
-        
-        const aiEvaluatedCount = await RawJob.countDocuments({ aiEvaluated: true });
-        
-        const newJobsCount = await MatchedJob.countDocuments({ status: "new" });
+        const unique = await getLifetimeStats(force);
+        const rawJobsCount = unique.rawQueueCount;
+        const matchedJobsCount = unique.totalMatchedToUser;
+        const aiEvaluatedCount = unique.totalProcessed;
+        const newJobsCount = (await eligibleMatches()).length;
         const savedJobsCount = await MatchedJob.countDocuments({ status: "saved" });
         const appliedJobsCount = await MatchedJob.countDocuments({ status: "applied" });
         const rejectedJobsCount = await MatchedJob.countDocuments({ status: "rejected" });
@@ -197,7 +193,6 @@ const getAnalyticsData = async (force = false) => {
                     totalHttpFailed: { $sum: "$httpFailed" },
                     totalBlocked: { $sum: "$blocked" },
                     totalRetriedSuccessfully: { $sum: "$retriedSuccessfully" },
-                    totalJobsScraped: { $sum: "$jobsScraped" },
                     totalJobsEvaluated: { $sum: "$jobsEvaluated" },
                     totalDuplicates: { $sum: "$duplicates" },
                     totalValidationDrops: { $sum: "$validationDrops" }
@@ -205,19 +200,7 @@ const getAnalyticsData = async (force = false) => {
             }
         ]);
         const systemMetrics = globalSearchLogStats.length > 0 ? globalSearchLogStats[0] : {};
-        const historicalSearchMetrics = searchLogSnapshot ? {
-            snapshotAt: searchLogSnapshot.snapshotAt,
-            sourceLogCount: searchLogSnapshot.sourceLogCount,
-            statusCounts: searchLogSnapshot.statusCounts,
-            totals: searchLogSnapshot.totals,
-            averages: searchLogSnapshot.averages,
-            averageCounts: searchLogSnapshot.averageCounts,
-            validationDropsByReason: searchLogSnapshot.validationDropsByReason,
-            latestRunAt: searchLogSnapshot.latestRunAt,
-            latestRunMetrics: searchLogSnapshot.latestRunMetrics,
-            archivedJobMetrics: searchLogSnapshot.archivedJobMetrics
-        } : null;
-        
+        systemMetrics.totalJobsScraped = unique.totalRawInDatabase;
         const lastSuccess = await SearchLog.findOne({ status: { $in: ["Success", "Partial Success"] } }).sort({ completedAt: -1 });
         const latestRun = await SearchLog.findOne({ status: { $ne: "Running" } }).sort({ startedAt: -1, createdAt: -1 }).lean();
         const latest = latestRun || {};
@@ -284,17 +267,17 @@ const getAnalyticsData = async (force = false) => {
                 dailyDigestSent,
                 dailyDigestSentTime,
 
-                totalRawInDatabase: totalRawArchive
+                ...unique
             },
             systemMetrics,
-            historicalSearchMetrics,
+            historicalSearchMetrics: null,
             metrics: {
                 "Actually Scraped": latestCompaniesScanned,
                 "Cached Companies": latestCachedCompanies,
                 "Successful Companies": latestSuccessfulCompanies,
                 "Failed Companies": latestFailedCompanies,
                 "Recovered Nodes": latest.retriedSuccessfully || 0,
-                "Raw Jobs": latest.jobsScraped ?? latest.jobsFound ?? latest.totalJobs ?? 0,
+                "Raw Jobs": unique.totalRawInDatabase,
                 "New Jobs Today": newJobsToday,
                 "Matched Jobs": latest.jobsMatched || latest.matchedJobs || 0,
                 "AI Evaluations": latest.aiEvaluations || latest.jobsEvaluated || aiEvaluatedCount || 0,
@@ -309,6 +292,8 @@ const getAnalyticsData = async (force = false) => {
                 "Headers Sanitized": latest.headerSanitizedCount || 0
             },
             charts: {
+                sdeMarketDistribution: distribution(unique.totalSdeFresher, unique.totalSdeExp, unique.totalNonSde),
+                userMatchDistribution: distribution(unique.userMatchedSdeFresher, unique.userMatchedSdeExp, unique.userMatchedNonSde),
                 companyDistribution,
                 scoreDistribution,
                 statusDistribution,
@@ -321,7 +306,6 @@ const getAnalyticsData = async (force = false) => {
 
         cachedAnalyticsData = analyticsResult;
         lastAnalyticsCacheTime = Date.now();
-        cachedSnapshotVersion = snapshotVersion;
 
         return analyticsResult;
     } catch (error) {

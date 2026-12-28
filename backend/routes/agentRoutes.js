@@ -85,13 +85,12 @@ router.get('/ping', (req, res) => {
 router.get('/status', async (req, res) => {
     try {
         const startOfDay = getISTStartOfDay();
-        const [rawToday, matchedToday, pendingEval, lifetime, companiesMonitored, historicalSearchMetrics] = await Promise.all([
+        const [rawToday, matchedToday, pendingEval, lifetime, companiesMonitored] = await Promise.all([
             RawJob.countDocuments({ scrapedAt: { $gte: startOfDay } }),
             MatchedJob.countDocuments({ createdAt: { $gte: startOfDay } }),
             RawJob.countDocuments({ aiEvaluated: { $ne: true } }),
             getLifetimeStats(),
-            Company.countDocuments({ active: true }),
-            getActiveSearchLogSnapshot()
+            Company.countDocuments({ active: true })
         ]);
 
         const snap = pipelineState.snapshot();
@@ -132,7 +131,7 @@ router.get('/status', async (req, res) => {
                 reviewRejected: lifetime.reviewRejectedCount,
                 db: mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected'
             },
-            historicalSearchMetrics
+            historicalSearchMetrics: null
         });
     } catch (err) {
         console.error('[Agent] /status error:', err.message);
@@ -171,7 +170,7 @@ router.get('/jobs/rejected', async (req, res) => {
         ]);
 
         const todayRejected = aiRejectedToday + reviewRejectedToday;
-        const allTimeScraped = lifetime.cumulativeScrapedRuns;
+        const allTimeScraped = lifetime.totalScrapedLifetime;
         const allTimeRejectedTotal = lifetime.totalRejected;
         const rawDrops = recentLog?.validationDropsByReason || {};
         const sortedReasons = Object.entries(rawDrops).sort((a, b) => b[1] - a[1]).slice(0, 15);
