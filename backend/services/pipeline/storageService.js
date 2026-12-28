@@ -1,3 +1,4 @@
+const { requiredYears } = require("./validationService");
 const { postingKey } = require("../../utils/postingKey");
 const crypto = require("crypto");
 const RawJob = require("../../models/RawJob");
@@ -46,7 +47,7 @@ const savePreFilteredRejection = async (rawJob, company, job, reason) => {
 
   // Do not erase an application the user has already acted on, but remove an
   // obsolete open recommendation when the same job no longer fits the profile.
-  await MatchedJob.deleteOne({ rawJob: rawJob._id, status: { $ne: "applied" } });
+  await MatchedJob.deleteOne({ rawJob: rawJob._id, status: "new" });
 };
 
 const saveRawJob = async (company, job, stats = null) => {
@@ -204,6 +205,13 @@ const saveRawJob = async (company, job, stats = null) => {
 };
 
 const saveMatchedJob = async (rawJob, company, job, analysis) => {
+  // An old score or a direct import must not override a fresher eligibility check.
+  const years = Math.max(requiredYears(job), requiredYears(rawJob));
+  if (years >= 3 || analysis.experienceMismatch === true) {
+    const reason = years >= 3 ? "Requires " + years + "+ years experience" : "Experience mismatch";
+    await savePreFilteredRejection(rawJob, company, job, reason);
+    return { matched: false, isDuplicate: false };
+  }
   const score = Number(analysis.score);
   const evaluatedAt = new Date();
 

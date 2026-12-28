@@ -264,6 +264,10 @@ const verifyLocalJobs = async () => {
                         await raw.save();
                     }
 
+                    if (result?.retryLater) {
+                        stats.failed++;
+                        continue;
+                    }
                     if (result && result.skipped) {
                         // Pre-filter rejected
                         stats.rejected++;
@@ -444,6 +448,7 @@ const reEvaluateSingleJob = async (jobId) => {
         return { outcome: 'failed', reason: 'No result from evaluation pipeline' };
     }
 
+    if (result.retryLater) return { outcome: 'failed', reason: result.reason };
     if (result.skipped) {
         // Pre-filter rejection
         const rawJobId = mJob.rawJob?._id || mJob.rawJob;

@@ -62,21 +62,48 @@ const hasAllowedEmploymentType = (job) => {
   return { passed: true }; 
 };
 
-const hasAllowedExperience = (job) => {
+function descriptionText(value) {
+  return String(value || '')
+    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/<[^>]*>|&nbsp;|&#160;/gi, ' ')
+    .replace(/&(?:ndash|mdash|#8211|#8212);/gi, '-')
+    .replace(/&#43;/g, '+').replace(/\s+/g, ' ').trim();
+}
+
+// Ranges use their lower bound. Junior wording elsewhere cannot override a minimum.
+function requiredYears(job) {
+  const years = /\b(\d+(?:\.\d+)?)\s*(?:(?:[-–—]|to)\s*\d+\s*)?\+?\s*(?:years?|yrs?)\b/gi;
+  let minimum = 0;
+  for (const key of ["title", "experience", "description"]) {
+    const field = job[key];
+    const text = descriptionText(field);
+    for (const match of text.matchAll(years)) {
+      const before = text.slice(Math.max(0, match.index - 85), match.index);
+      const after = text.slice(match.index + match[0].length, match.index + match[0].length + 100);
+      if (/\b(?:up to|at most|less than|maximum of)\s*$/i.test(before)) continue;
+      if (/^[^.;]{0,50}\b(?:preferred|optional|a plus|not required|not applicable)\b/i.test(after.split(/\b(?:preferred qualifications|requirements)\b/i)[0])) continue;
+
+      if (/^\s*(?:of\s+)?(?:full[- ]time\s+)?(?:education|schooling|degree|college|study|age)\b/i.test(after)) continue;
+      if (/\b(?:preferred qualifications|nice to have|bonus points)\b(?:(?!\b(?:minimum|required|must have|basic qualifications|requirements)\b).)*$/i.test(text.slice(0, match.index))) continue;
+      const degree = /\b(?:bachelor|master)(?:['’]?s)?(?: degree)?\s+(?:with|and|plus)\s*$/i.test(before);
+      const experience = /^\s*['’]?\s*(?:of\s+)?(?:[\w+#.-]+\s+){0,7}(?:experience|exp)\b/i.test(after);
+      const handsOn = /^\s+(?:of\s+)?(?:working|developing|building|designing|programming|coding|in (?!business|operation|the industry)|with )\b/i.test(after);
+      const explicit = /\b(?:experience|minimum|requires?|at least|qualifications?|requirements?|about you)\s*(?:of|:)?\s*$/i.test(before);
+      if (key === "description" && !degree && !experience && !handsOn && !explicit) continue;
+      minimum = Math.max(minimum, Number(match[1]));
+    }
+  }
+  return minimum;
+}
+
+const hasAllowedExperience = (job, minimum = requiredYears(job)) => {
+  if (minimum >= 3) return { passed: false, reason: `Requires ${minimum}+ years experience` };
+
   const titleText = [job.title, job.experience].filter(Boolean).join(" ").toLowerCase();
-  
-  const isFresherSignal = /\b(intern|internship|fresher|new grad|entry level|campus|trainee|junior|associate|sde-?1|sde-?i|software development engineer i\b)\b/i.test(titleText);
-  
-  if (isFresherSignal) {
-      return { passed: true };
+  if (/\b(intern|internship|fresher|new grad|entry level|campus|trainee|junior|associate|sde-?1|sde-?i|software development engineer i)\b/i.test(titleText)) {
+    return { passed: true };
   }
 
-  const expMatch = [...titleText.matchAll(/(\d+)\s*(?:\+|-|to)\s*(?:\d+)?\s*(?:years?|yrs?)/g)];
-  if (expMatch.some((match) => Number(match[1]) >= 3)) {
-      const highest = Math.max(...expMatch.map(m => Number(m[1])));
-      return { passed: false, reason: `Requires ${highest}+ years experience` };
-  }
-  
   const highLevelMatch = titleText.match(/\b(sde|software engineer|engineer)\s+(ii|iii|iv|v|[2-9])\b/i);
   if (highLevelMatch) {
       return { passed: false, reason: `Seniority mismatch: ${highLevelMatch[0]}` };
@@ -87,17 +114,6 @@ const hasAllowedExperience = (job) => {
       return { passed: false, reason: `Seniority mismatch: ${midLevelMatch[0]}` };
   }
   
-  // Inspect description for explicit mandatory qualifications (e.g. Amazon "3+ years of non-internship professional experience")
-  const desc = (job.description || "").toLowerCase();
-  const descExpMatches = [...desc.matchAll(/(?:basic qualifications?|minimum qualifications?|requirements?|qualifications?|must have)[^]{0,400}?(\d+)\+?\s*years?\s*(?:of)?\s*(?:[a-z-]+\s+){0,6}experience/gi)];
-  const directExpMatches = [...desc.matchAll(/(\d+)\+?\s*years?\s*(?:of)?\s*(?:non-internship|relevant|hands-on|industry|professional|software|development|engineering|work)\s*(?:[a-z-]+\s+){0,5}experience/gi)];
-  const allExp = [...descExpMatches, ...directExpMatches].map(m => Number(m[1])).filter(n => Number.isFinite(n));
-
-  if (allExp.some(n => n >= 3)) {
-      const highest = Math.max(...allExp);
-      return { passed: false, reason: `Requires ${highest}+ years experience (from qualifications)` };
-  }
-
   return { passed: true };
 };
 
@@ -260,6 +276,8 @@ module.exports = {
   hasAllowedLocation,
   hasAllowedEmploymentType,
   hasAllowedExperience,
+  requiredYears,
+  descriptionText,
   hasTargetKeyword,
   hasExcludedKeyword,
   hasAllowedDomain

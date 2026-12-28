@@ -1,3 +1,4 @@
+const { requiredYears, descriptionText } = require('./pipeline/validationService');
 const { getProviders, generate } = require('./aiProviders');
 const { classifyDomain } = require('../utils/domains');
 const { buildEvaluationPrompt, parseJsonResponse, validateAiResponse } = require('./aiHelpers');
@@ -8,6 +9,10 @@ const getText = (job) =>
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
+
+function experienceGapTooLarge(required, candidate) {
+    return (required >= 3 && candidate < 2) || required - candidate >= 3;
+}
 
 // Deterministic Local Heuristic Evaluator
 const evaluateJobLocally = (job, profile, reasonPrefix = "AI unavailable") => {
@@ -58,14 +63,9 @@ const evaluateJobLocally = (job, profile, reasonPrefix = "AI unavailable") => {
     }
 
     const candExp = parseFloat(profile.yearsOfExperience) || 0;
-    let reqExp = 0;
-    const expMatch = text.match(/\b(\d+)\s*\+?\s*(?:years?|yrs?)\b/i);
-    if (expMatch) {
-        reqExp = parseInt(expMatch[1]);
-    }
-    
-    const isSenior = /\b(senior|sr\.?|staff|principal|manager|director|architect|lead)\b/i.test(text);
-    const isFresherRole = /\b(intern|internship|fresher|new grad|entry level|graduate|trainee|junior|associate|sde-?1|sde-?i|software development engineer i\b)\b/i.test(text);
+    const reqExp = requiredYears(job);
+    const isSenior = /\b(senior|sr\.?|staff|principal|manager|director|architect|lead)\b/i.test(job.title);
+    const isFresherRole = /\b(intern|internship|fresher|new grad|entry level|graduate|trainee|junior|associate|sde-?1|sde-?i|software development engineer i\b)\b/i.test(job.title);
 
     if (isSenior && !isFresherRole && candExp < 3) {
         score -= 60;
@@ -76,16 +76,11 @@ const evaluateJobLocally = (job, profile, reasonPrefix = "AI unavailable") => {
         reasonsFor.push("Direct entry level / fresher / junior role match.");
     }
 
-    const expGap = Math.max(0, reqExp - candExp);
-    if (expGap >= 3 && candExp < 2 && !isFresherRole) {
-        score -= 40;
-        experienceMismatch = true;
-        reasonsAgainst.push(`Experience mismatch: Requires ${reqExp}+ years, candidate has ${candExp}.`);
-    } else if (expGap >= 5) {
-        score -= 40;
+    if (experienceGapTooLarge(reqExp, candExp)) {
         experienceMismatch = true;
         reasonsAgainst.push(`Experience mismatch: Requires ${reqExp}+ years, candidate has ${candExp}.`);
     }
+    if (experienceMismatch) score = Math.min(score, 30);
 
     if (score < 0) score = 0;
     if (score > 100) score = 100;
@@ -155,10 +150,18 @@ async function evaluateJob(job, profile, aiState = {}) {
     }
     aiState.local ??= { requests: 0, success: 0, failed: 0 };
 
+    // Direct evaluations must also reject hard requirements before a cached or AI score.
+    const minimum = requiredYears(job);
+    const candidate = Number(profile.yearsOfExperience) || 0;
+    if (experienceGapTooLarge(minimum, candidate)) {
+        return evaluateJobLocally(job, profile, `Requires ${minimum}+ years experience`);
+    }
+
     const cached = EvaluationCacheService.getCachedEvaluation(job, profile);
     if (cached) return { ...cached, evaluationTimeMs: 0, providerChain: ['MemoryCache'] };
 
-    const prompt = buildEvaluationPrompt({ ...job, description: (job.description || '').slice(0, 4000) }, profile);
+    const description = descriptionText(job.description);
+    const prompt = buildEvaluationPrompt({ ...job, description: description.slice(0, 12000) }, profile);
     for (const provider of providers) {
         const { id, name, keys, enabled, model } = provider;
         const stats = aiState[id];
@@ -176,6 +179,19 @@ async function evaluateJob(job, profile, aiState = {}) {
             try {
                 const text = await generate(provider, key, prompt, true);
                 const analysis = validateAiResponse(parseJsonResponse(text), name);
+                const requirements = analysis.mandatoryRequirements.join(". ");
+                const years = requiredYears({ description: "Requirements: " + requirements });
+                if (analysis.experienceMismatch === true || analysis.experienceMismatch === "true" || experienceGapTooLarge(years, candidate)) {
+                    analysis.score = Math.min(analysis.score, 30);
+                    analysis.suitable = false;
+                    analysis.experienceMismatch = true;
+                    analysis.recommendation = "Reject";
+                    analysis.recommendationLevel = "Reject";
+                    analysis.roleMatch = "Reject";
+                    analysis.reason = years
+                        ? `Experience mismatch: requires ${years}+ years, candidate has ${candidate}.`
+                        : "Experience mismatch reported by the evaluator.";
+                }
                 stats.success = (stats.success || 0) + 1;
                 stats.reason = null;
                 const result = {

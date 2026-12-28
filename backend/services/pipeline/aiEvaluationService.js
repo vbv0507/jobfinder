@@ -1,4 +1,4 @@
-const { hasAllowedExperience } = require('./validationService');
+const { hasAllowedExperience, requiredYears } = require('./validationService');
 const { evaluateJob } = require("../geminiService");
 const CandidateProfile = require("../../models/CandidateProfile");
 const fallbackProfile = require("../../profile");
@@ -124,19 +124,12 @@ const getSkipReason = (job, profile) => {
     return `domain mismatch: classified as ${jobDomain}`;
   }
 
-  const hasSeniorKeyword =
-    /\b(senior|sr\.?|lead|principal|manager|director|architect|staff)\b/i.test(
-      text,
-    );
-  const hasTwoPlusYears = [
-    ...text.matchAll(/(\d+)\s*(?:\+|-|to)?\s*(?:\d+)?\s*(?:years?|yrs?)/g),
-  ].some((match) => Number(match[1]) >= 2);
-  const hasMandatoryExperience = /\b(minimum|mandatory|requires|required)\s*\d+\s*(?:years?|yrs?)\b/i.test(text);
+  const minimum = requiredYears(job);
+  const check = hasAllowedExperience(job, minimum);
+  if (!check.passed) return check.reason;
 
-  if (
-    (hasSeniorKeyword || hasTwoPlusYears || hasMandatoryExperience) &&
-    !fresherRoleMatches
-  ) {
+  const hasSeniorKeyword = /\b(senior|sr\.?|lead|principal|manager|director|architect|staff)\b/i.test(job.title || job.role);
+  if ((hasSeniorKeyword || minimum >= 2) && !hasEntryLevelSignal(job.title || job.role)) {
     return "requires senior/experienced profile";
   }
 
@@ -154,6 +147,11 @@ const runEvaluationPipeline = async (job, profile, aiState) => {
   }
 
   const descriptionResult = await ensureJobDescription(job);
+  // A short detail page can still provide an explicit experience minimum.
+  if (descriptionResult.enriched) {
+    const reason = getSkipReason(job, profile);
+    if (reason) return { skipped: true, reason, descriptionUpdated: true };
+  }
   if (!descriptionResult.ready) {
     return {
       skipped: true,
@@ -161,12 +159,6 @@ const runEvaluationPipeline = async (job, profile, aiState) => {
       retryLater: true,
       descriptionUpdated: descriptionResult.enriched,
     };
-  }
-
-  // Workday listings may only contain a title until the detail page is loaded.
-  if (descriptionResult.enriched) {
-    const experience = hasAllowedExperience(job);
-    if (!experience.passed) return { skipped: true, reason: experience.reason, descriptionUpdated: true };
   }
 
   aiState.calls++;

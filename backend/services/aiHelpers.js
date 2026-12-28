@@ -30,7 +30,7 @@ ${job.description}
 ========================
 MANDATORY REQUIREMENT EXTRACTION (DO THIS FIRST)
 ========================
-Before scoring, extract the following from the Job Details:
+Before scoring, extract the following from the Job Details. Include only stated requirements in mandatoryRequirements. Leave it empty if none are stated.
 1. Required Years of Experience (e.g., "5+ years", "0-2 years")
 2. Mandatory Skills/Technologies (e.g., "Kubernetes, Linux, Python")
 3. Required Domains
@@ -122,7 +122,7 @@ Return ONLY valid JSON using this exact schema. DO NOT return markdown, explanat
   "missingSkills": ["Missing Skill 1", "Missing Skill 2"],
   "strengths": ["Strong domain knowledge", "Meets experience requirements"],
   "weaknesses": ["Lacks cloud experience", "No mention of Redis"],
-  "mandatoryRequirements": ["Must have 5+ years experience", "Must know Kubernetes"],
+  "mandatoryRequirements": [],
   "optionalRequirements": ["Nice to have AWS", "Nice to have React"],
   "reasonsFor": ["Reason 1 FOR candidate", "Reason 2 FOR candidate"],
   "reasonsAgainst": ["Reason 1 AGAINST candidate", "Reason 2 AGAINST candidate"],

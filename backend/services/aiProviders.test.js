@@ -57,3 +57,14 @@ test('cloud-only evaluation reports an error if all keys fail', async () => {
   fetch.mockResolvedValue(new Response('', { status: 503 }));
   expect((await evaluateJob({ title: 'API' }, profile)).provider).toBe('unknown');
 });
+
+test.each([
+  { experienceMismatch: true },
+  { mandatoryRequirements: ['Requires 6+ years of experience'] },
+])('rejects an inconsistent 85 from a provider: %j', async (mismatch) => {
+  const text = JSON.stringify({ score: 85, suitable: true, ...mismatch });
+  fetch.mockResolvedValueOnce(Response.json({ candidates: [{ content: { parts: [{ text }] } }] }));
+  const title = mismatch.experienceMismatch ? 'Cloud Developer' : 'Cloud Engineer';
+  const result = await evaluateJob({ title }, profile);
+  expect(result).toMatchObject({ score: 30, suitable: false, experienceMismatch: true, recommendationLevel: 'Reject' });
+});

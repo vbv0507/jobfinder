@@ -1,6 +1,7 @@
 const { launchBrowser } = require('./browserManager');
 const axios = require("axios");
 const cheerio = require("cheerio");
+const { descriptionText } = require("./pipeline/validationService");
 
 const MIN_DESCRIPTION_CHARS = Number(process.env.MIN_JOB_DESCRIPTION_CHARS || 240);
 const MIN_DESCRIPTION_WORDS = Number(process.env.MIN_JOB_DESCRIPTION_WORDS || 45);
@@ -201,7 +202,8 @@ const fetchJobDescription = async (applyLink) => {
       url.pathname.match(/^\/en-US\/([^/]+)\/job\/(.+)$/);
     if (workday) {
       const tenant = url.hostname.split('.')[0];
-      url.pathname = '/wday/cxs/' + tenant + '/' + workday[1] + '/job/' + workday[2];
+      const posting = workday[2].replace(/\/apply\/?$/i, '');
+      url.pathname = '/wday/cxs/' + tenant + '/' + workday[1] + '/job/' + posting;
     }
     const response = await axios.get(url.href, {
       timeout: Number(process.env.JOB_DESCRIPTION_FETCH_TIMEOUT_MS || 12000),
@@ -212,7 +214,7 @@ const fetchJobDescription = async (applyLink) => {
       },
     });
     const staticDescription = workday
-      ? cleanText(response.data?.jobPostingInfo?.jobDescription)
+      ? descriptionText(response.data?.jobPostingInfo?.jobDescription)
       : extractDescriptionFromHtml(response.data);
     if (getDescriptionQuality({ description: staticDescription }).isUsable) {
       return staticDescription.slice(0, MAX_DESCRIPTION_CHARS);

@@ -1,12 +1,12 @@
 const crypto = require("crypto");
 
-const EVALUATION_POLICY_VERSION = "strict-role-v1";
+const EVALUATION_POLICY_VERSION = "strict-experience-v2";
 const CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const evaluationCache = new Map();
 
 const createCacheKey = (job, profile) => {
   const title = (job.title || job.role || "").trim().toLowerCase();
-  const description = (job.description || "").slice(0, 4000).trim().toLowerCase();
+  const description = (job.description || "").trim().toLowerCase();
   const experience = (job.experience || "").trim().toLowerCase();
   const profileFingerprint = [
     job.jobId || job.applyLink || '',
